@@ -1,38 +1,36 @@
 import React from "react";
 
-// Stylised geometric "T" mark with small dispersing red squares — brand placeholder.
-export function LogoMark({ size = 36, className = "" }) {
+const MARK = "/brand/tekorva-mark.png";
+const WORDMARK = "/brand/tekorva-wordmark.png";
+
+// TEKORVA brand: TK mark + wordmark from the official logo, with the
+// signature animated red squares dispersing from the K.
+export function LogoMark({ className = "h-8" }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 48 48"
-      fill="none"
-      className={className}
-      aria-hidden="true"
-    >
-      {/* T shape */}
-      <rect x="6" y="7" width="28" height="6" fill="currentColor" />
-      <rect x="17" y="7" width="6" height="30" fill="currentColor" />
-      {/* dispersing red squares */}
-      <rect x="37" y="8" width="5" height="5" fill="#FF1744" />
-      <rect x="40" y="17" width="3.5" height="3.5" fill="#FF1744" className="pulse-dot" />
-      <rect x="34" y="24" width="3" height="3" fill="#FF1744" opacity="0.7" />
-      <rect x="42" y="27" width="2.5" height="2.5" fill="#FF1744" opacity="0.5" />
-    </svg>
+    <span className={`relative inline-flex items-center ${className}`}>
+      <img src={MARK} alt="" aria-hidden="true" className="h-full w-auto" />
+      <svg
+        className="absolute -right-3 top-0 h-full w-4 overflow-visible"
+        viewBox="0 0 16 32"
+        aria-hidden="true"
+      >
+        <rect x="3" y="2" width="4" height="4" fill="#FF1744" className="pulse-dot" />
+        <rect x="10" y="9" width="3" height="3" fill="#FF1744" opacity="0.7" className="pulse-dot [animation-delay:0.8s]" />
+        <rect x="5" y="16" width="2.5" height="2.5" fill="#FF1744" opacity="0.5" className="pulse-dot [animation-delay:1.6s]" />
+      </svg>
+    </span>
   );
 }
 
-export function Logo({ onClick, withSlogan = false }) {
+export function Logo({ withSlogan = false }) {
   return (
-    <div className="flex items-center gap-2.5 select-none" onClick={onClick} data-testid="brand-logo">
-      <LogoMark size={34} className="text-white" />
+    <div className="flex items-center gap-5 select-none" data-testid="brand-logo">
+      <LogoMark className="h-8" />
+      <span className="h-7 w-px bg-[#FF1744]/70" aria-hidden="true" />
       <div className="leading-none">
-        <span className="font-head font-extrabold tracking-tight text-xl text-white">
-          TEK<span className="text-[#FF1744]">ORVA</span>
-        </span>
+        <img src={WORDMARK} alt="TEKORVA" className="h-[15px] w-auto" />
         {withSlogan && (
-          <span className="block text-[10px] uppercase tracking-[0.3em] text-[#9299A6] mt-1">
+          <span className="block text-[9px] uppercase tracking-[0.32em] text-[#9299A6] mt-2">
             Technology Solutions
           </span>
         )}

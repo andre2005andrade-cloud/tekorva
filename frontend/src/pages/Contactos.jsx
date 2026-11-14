@@ -35,7 +35,7 @@ export default function Contactos() {
     if (!validate()) return;
     setLoading(true);
     try {
-      await sendContact(form);
+      await sendContact({ ...form, lang });
       setDone(true);
       toast.success(t("contact.successTitle"));
       setForm({ name: "", email: "", phone: "", message: "", website: "" });

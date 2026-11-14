@@ -15,7 +15,9 @@ from urllib.parse import urlparse
 
 import base64
 import httpx
-from fastapi import FastAPI, APIRouter, Query, Request, HTTPException, Form, UploadFile, File
+from bson import Binary
+from fastapi import FastAPI, APIRouter, Query, Request, HTTPException, Form, UploadFile, File, Depends, Response
+from auth import build_auth, client_ip
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -149,44 +151,67 @@ async def send_email(*, to: str, subject: str, html: str, reply_to: Optional[str
 
 
 CONFIRM_TEXT = {
-    "pt": {
-        "subject": "Recebemos o teu pedido de orçamento — TEKORVA",
-        "hello": "Olá {name},",
-        "body": "Obrigado pelo teu contacto. Recebemos o teu pedido de orçamento e vamos analisá-lo com atenção. Entraremos em contacto brevemente.",
-        "ref": "Referência do pedido",
-        "service": "Serviço",
-        "footer": "Este email foi enviado automaticamente por {brand} porque submeteste um pedido de orçamento no nosso website. Nunca pedimos palavras-passe ou dados de pagamento por email.",
+    "quote": {
+        "pt": {
+            "subject": "Recebemos o teu pedido de orçamento — TEKORVA",
+            "body": "Obrigado pelo teu contacto. Recebemos o teu pedido de orçamento e vamos analisá-lo com atenção. Entraremos em contacto brevemente.",
+            "reason": "porque submeteste um pedido de orçamento no nosso website",
+        },
+        "en": {
+            "subject": "We've received your quote request — TEKORVA",
+            "body": "Thank you for getting in touch. We've received your quote request and will review it carefully. We'll be in touch shortly.",
+            "reason": "because you submitted a quote request on our website",
+        },
     },
-    "en": {
-        "subject": "We've received your quote request — TEKORVA",
-        "hello": "Hi {name},",
-        "body": "Thank you for getting in touch. We've received your quote request and will review it carefully. We'll be in touch shortly.",
-        "ref": "Request reference",
-        "service": "Service",
-        "footer": "This email was sent automatically by {brand} because you submitted a quote request on our website. We never ask for passwords or payment details by email.",
+    "contact": {
+        "pt": {
+            "subject": "Recebemos a tua mensagem — TEKORVA",
+            "body": "Obrigado pela tua mensagem. Já a recebemos e vamos responder-te o mais rapidamente possível.",
+            "reason": "porque nos enviaste uma mensagem através do formulário de contacto do nosso website",
+        },
+        "en": {
+            "subject": "We've received your message — TEKORVA",
+            "body": "Thank you for your message. We've received it and will get back to you as soon as possible.",
+            "reason": "because you sent us a message through the contact form on our website",
+        },
     },
+}
+COMMON_TEXT = {
+    "pt": {"hello": "Olá {name},", "ref": "Referência", "service": "Serviço",
+           "footer": "Este email foi enviado automaticamente por {brand} {reason}. Nunca pedimos palavras-passe ou dados de pagamento por email."},
+    "en": {"hello": "Hi {name},", "ref": "Reference", "service": "Service",
+           "footer": "This email was sent automatically by {brand} {reason}. We never ask for passwords or payment details by email."},
 }
 
 
-async def send_quote_confirmation(*, to: str, name: str, service: str, quote_id: str, lang: str) -> None:
-    c = CONFIRM_TEXT.get(lang, CONFIRM_TEXT["pt"])
+def _brand_header() -> str:
+    # Text wordmark mirroring the TEKORVA logo (white letters, red "O"); no external images.
+    return ('<p style="font-family:Arial Black,Arial,sans-serif;font-size:26px;font-weight:900;letter-spacing:4px;margin:0 0 4px;color:#FFFFFF">'
+            'TEK<span style="color:#FF1744">O</span>RVA</p>'
+            '<p style="font-size:10px;letter-spacing:4px;color:#9299A6;margin:0 0 28px">TECHNOLOGY SOLUTIONS</p>')
+
+
+async def send_confirmation(*, kind: str, to: str, name: str, ref_id: str, lang: str, service: str = "") -> None:
+    lang = lang if lang in ("pt", "en") else "pt"
+    c, k = CONFIRM_TEXT[kind][lang], COMMON_TEXT[lang]
+    service_line = (f'<strong style="color:#FFFFFF">{escape(k["service"])}:</strong> {escape(service)}<br>'
+                    if service else "")
     html = (
         f'<table role="presentation" width="100%" style="background:#080A0F"><tr><td style="padding:32px;font-family:Arial,sans-serif;color:#FFFFFF">'
-        f'<p style="font-size:22px;font-weight:bold;margin:0 0 24px">TEK<span style="color:#FF1744">ORVA</span>'
-        f'<br><span style="font-size:11px;letter-spacing:3px;color:#9299A6;font-weight:normal">TECHNOLOGY SOLUTIONS</span></p>'
-        f'<p style="margin:0 0 12px">{escape(c["hello"].format(name=name))}</p>'
+        f'{_brand_header()}'
+        f'<p style="margin:0 0 12px">{escape(k["hello"].format(name=name))}</p>'
         f'<p style="color:#C9CDD4;line-height:1.6;margin:0 0 20px">{escape(c["body"])}</p>'
-        f'<table role="presentation" style="border:1px solid #2A2F3A;background:#11151D;width:100%"><tr><td style="padding:16px;font-size:14px;color:#C9CDD4">'
-        f'<strong style="color:#FFFFFF">{escape(c["service"])}:</strong> {escape(service)}<br>'
-        f'<strong style="color:#FFFFFF">{escape(c["ref"])}:</strong> {escape(quote_id[:8].upper())}'
+        f'<table role="presentation" style="border:1px solid #2A2F3A;border-left:3px solid #FF1744;background:#11151D;width:100%"><tr><td style="padding:16px;font-size:14px;color:#C9CDD4">'
+        f'{service_line}'
+        f'<strong style="color:#FFFFFF">{escape(k["ref"])}:</strong> {escape(ref_id[:8].upper())}'
         f'</td></tr></table>'
-        f'<p style="font-size:12px;color:#9299A6;margin-top:28px;line-height:1.5">{escape(c["footer"].format(brand=EMAIL_FROM_NAME))}</p>'
+        f'<p style="font-size:12px;color:#9299A6;margin-top:28px;line-height:1.5">{escape(k["footer"].format(brand=EMAIL_FROM_NAME, reason=c["reason"]))}</p>'
         f'</td></tr></table>'
     )
     try:
         await send_email(to=to, subject=c["subject"], html=html)
     except Exception as exc:  # owner already notified; never fail the request for the receipt
-        logger.warning("Quote confirmation email failed for %s: %s", quote_id, exc)
+        logger.warning("%s confirmation email failed for %s: %s", kind, ref_id, exc)
 
 
 # ---------------------------------------------------------------------------
@@ -196,7 +221,11 @@ INDEXES: dict[str, list[IndexModel]] = {
     "quotes": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("created_at", DESCENDING)], name="created_desc"),
+        IndexModel([("status", ASCENDING), ("created_at", DESCENDING)], name="status_created"),
     ],
+    "quote_photos": [IndexModel([("quote_id", ASCENDING), ("index", ASCENDING)], name="quote_idx", unique=True)],
+    "users": [IndexModel([("email", ASCENDING)], name="email", unique=True)],
+    "login_attempts": [IndexModel([("identifier", ASCENDING)], name="identifier")],
     "contacts": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("created_at", DESCENDING)], name="created_desc"),
@@ -250,6 +279,7 @@ class ContactCreate(BaseModel):
     phone: Optional[str] = Field(default="", max_length=40)
     message: str = Field(min_length=5, max_length=4000)
     website: Optional[str] = ""  # honeypot
+    lang: Optional[str] = "pt"
 
 
 # ---------------------------------------------------------------------------
@@ -281,11 +311,11 @@ async def get_config():
 
 @api_router.post("/contact")
 async def create_contact(payload: ContactCreate, request: Request):
-    _rate_limit(request.client.host if request.client else "unknown")
+    _rate_limit(client_ip(request))
     if payload.website:  # honeypot filled => bot
         return {"status": "success"}
 
-    doc = ContactMessage(**payload.model_dump(exclude={"website"}))
+    doc = ContactMessage(**payload.model_dump(exclude={"website", "lang"}))
     stored = doc.model_dump()
     stored["created_at"] = stored["created_at"].isoformat()
     await db.contacts.insert_one(stored)
@@ -302,6 +332,7 @@ async def create_contact(payload: ContactCreate, request: Request):
     )
     await send_email(to=OWNER_EMAIL, subject=f"[TEKORVA] Novo contacto de {doc.name}",
                      html=html, reply_to=doc.email)
+    await send_confirmation(kind="contact", to=doc.email, name=doc.name, ref_id=doc.id, lang=payload.lang)
     return {"status": "success", "id": doc.id}
 
 
@@ -321,7 +352,7 @@ async def create_quote(
     lang: str = Form("pt"),
     photos: List[UploadFile] = File(default=[]),
 ):
-    _rate_limit(request.client.host if request.client else "unknown")
+    _rate_limit(client_ip(request))
     if website:
         return {"status": "success"}
     if not accept_privacy:
@@ -330,7 +361,7 @@ async def create_quote(
         raise HTTPException(status_code=400, detail="Dados inválidos.")
 
     # read photos (limit: 5 files, 5MB each)
-    saved_photos, attachments = [], []
+    saved_photos, attachments, photo_blobs = [], [], []
     for f in (photos or [])[:5]:
         if not f or not f.filename:
             continue
@@ -340,6 +371,7 @@ async def create_quote(
         if not (f.content_type or "").startswith("image/"):
             raise HTTPException(status_code=400, detail="Apenas são aceites imagens.")
         saved_photos.append({"filename": f.filename, "content_type": f.content_type, "size": len(data)})
+        photo_blobs.append({"content_type": f.content_type, "data": data})
         attachments.append({"filename": os.path.basename(f.filename), "content": base64.b64encode(data).decode()})
 
     quote_id = str(uuid.uuid4())
@@ -353,9 +385,16 @@ async def create_quote(
         "brand_model": brand_model.strip(),
         "description": description.strip(),
         "photos": saved_photos,
+        "status": "new",
+        "answered_at": None,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.quotes.insert_one(doc)
+    if photo_blobs:
+        await db.quote_photos.insert_many([
+            {"quote_id": quote_id, "index": i, "content_type": b["content_type"], "data": Binary(b["data"])}
+            for i, b in enumerate(photo_blobs)
+        ])
 
     photos_line = (f'<p><strong>Anexos:</strong> {len(saved_photos)} fotografia(s)</p>'
                    if saved_photos else "")
@@ -375,12 +414,59 @@ async def create_quote(
     )
     await send_email(to=OWNER_EMAIL, subject=f"[TEKORVA] Pedido de orçamento — {name}",
                      html=html, reply_to=email, attachments=attachments)
-    await send_quote_confirmation(to=email, name=name.strip(), service=service_label or service_type,
-                                  quote_id=quote_id, lang=lang if lang in ("pt", "en") else "pt")
+    await send_confirmation(kind="quote", to=email, name=name.strip(), ref_id=quote_id, lang=lang,
+                            service=service_label or service_type)
     return {"status": "success", "id": quote_id}
 
 
+# ---------------------------------------------------------------------------
+# Admin (private requests panel)
+# ---------------------------------------------------------------------------
+auth_router, get_current_admin, seed_admin = build_auth(db)
+admin_router = APIRouter(prefix="/api/admin", dependencies=[Depends(get_current_admin)])
+
+
+class QuoteStatusUpdate(BaseModel):
+    status: str = Field(pattern="^(new|answered)$")
+
+
+@admin_router.get("/quotes")
+async def list_quotes(status: Optional[str] = Query(None, pattern="^(new|answered)$"),
+                      limit: int = Query(200, ge=1, le=500)):
+    query = {"status": status} if status == "answered" else ({"status": {"$ne": "answered"}} if status == "new" else {})
+    items = await db.quotes.find(query, {"_id": 0}).sort("created_at", -1).limit(limit).to_list(limit)
+    for q in items:
+        q["status"] = q.get("status") or "new"
+    counts = {
+        "all": await db.quotes.count_documents({}),
+        "answered": await db.quotes.count_documents({"status": "answered"}),
+    }
+    counts["new"] = counts["all"] - counts["answered"]
+    return {"items": items, "counts": counts}
+
+
+@admin_router.patch("/quotes/{quote_id}")
+async def update_quote_status(quote_id: str, payload: QuoteStatusUpdate):
+    answered_at = datetime.now(timezone.utc).isoformat() if payload.status == "answered" else None
+    res = await db.quotes.update_one({"id": quote_id},
+                                     {"$set": {"status": payload.status, "answered_at": answered_at}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Pedido não encontrado")
+    return await db.quotes.find_one({"id": quote_id}, {"_id": 0})
+
+
+@admin_router.get("/quotes/{quote_id}/photos/{index}")
+async def get_quote_photo(quote_id: str, index: int):
+    photo = await db.quote_photos.find_one({"quote_id": quote_id, "index": index})
+    if not photo:
+        raise HTTPException(status_code=404, detail="Fotografia não encontrada")
+    return Response(content=bytes(photo["data"]), media_type=photo["content_type"],
+                    headers={"Cache-Control": "private, max-age=3600"})
+
+
 app.include_router(api_router)
+app.include_router(auth_router)
+app.include_router(admin_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -394,6 +480,7 @@ app.add_middleware(
 @app.on_event("startup")
 async def start_index_build():
     app.state.index_task = asyncio.create_task(ensure_indexes())
+    await seed_admin()
 
 
 @app.on_event("shutdown")

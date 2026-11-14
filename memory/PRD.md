@@ -22,9 +22,14 @@ OWNER_EMAIL (recipient — currently delivered@resend.dev TEST address), CONTACT
 
 - Customer confirmation email (2026-11-14): after a quote request, customer gets automatic email in the site language they used (PT/EN) with service + request reference; failure is logged and never blocks the request
 
+- Requests panel (2026-11-14): private /admin (login /admin/login, JWT httpOnly cookie, bcrypt, 5-fail 15-min lockout). Lists quote requests with tabs Por responder/Respondidos/Todos, photos (stored in quote_photos, viewable in dialog), mark answered/reopen, reply by email. Admin seeded from ADMIN_EMAIL/ADMIN_PASSWORD (see test_credentials.md). Panel is PT-only (internal).
+- Contact confirmation email (2026-11-14): bilingual auto-reply for contact form (PT/EN by site language)
+- Official TEKORVA logo (2026-11-14): TK mark + wordmark extracted from user file to /public/brand/*.png (transparent), used in header/footer/admin with animated red squares; emails use a text wordmark with red "O" (no external images)
+- Client IP now read from X-Forwarded-For for login lockout and form rate limit
+
 ## Backlog
-- P0: set real OWNER_EMAIL and contact data; upload real logo
-- P1: admin page to view requests; prerendering for SEO crawlers (SPA); sitemap.xml
+- P0: set real OWNER_EMAIL and contact data; favicon from TK mark
+- P1: contact messages in admin panel; prerendering for SEO crawlers (SPA); sitemap.xml
 - P2: Google Maps embed, FAQ section, project gallery
 
 - Rebrand (2026-11-14): company renamed TEKNOVA -> TEKORVA across site, SEO/OG, emails (sender name, templates), placeholder email geral@tekorva.pt

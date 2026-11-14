@@ -9,6 +9,8 @@ import Sobre from "@/pages/Sobre";
 import Contactos from "@/pages/Contactos";
 import Orcamento from "@/pages/Orcamento";
 import Legal from "@/pages/Legal";
+import AdminLogin from "@/pages/admin/AdminLogin";
+import AdminPanel from "@/pages/admin/AdminPanel";
 
 function preferredLang() {
   try {
@@ -37,6 +39,8 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Navigate to={`/${preferredLang()}`} replace />} />
+          <Route path="/admin" element={<AdminPanel />} />
+          <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/:lang" element={<LangGuard><Layout /></LangGuard>}>
             <Route index element={<Home />} />
             <Route path="servicos" element={<Servicos />} />
