@@ -72,8 +72,10 @@ export default function Orcamento() {
     if (!validate()) return;
     setLoading(true);
     const fd = new FormData();
-    const label = SERVICE_TYPES.find((s) => s.value === form.service_type)?.pt || form.service_type;
-    Object.entries({ ...form, service_type: label }).forEach(([k, v]) => fd.append(k, String(v)));
+    const svc = SERVICE_TYPES.find((s) => s.value === form.service_type);
+    Object.entries({ ...form, service_type: svc?.pt || form.service_type, service_label: svc?.[lang] || "", lang }).forEach(([k, v]) =>
+      fd.append(k, String(v))
+    );
     files.forEach((f) => fd.append("photos", f));
     try {
       await sendQuote(fd);

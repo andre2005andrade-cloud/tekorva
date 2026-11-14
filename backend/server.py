@@ -148,6 +148,47 @@ async def send_email(*, to: str, subject: str, html: str, reply_to: Optional[str
         raise HTTPException(status_code=500, detail="Falha ao enviar email")
 
 
+CONFIRM_TEXT = {
+    "pt": {
+        "subject": "Recebemos o teu pedido de orçamento — TEKNOVA",
+        "hello": "Olá {name},",
+        "body": "Obrigado pelo teu contacto. Recebemos o teu pedido de orçamento e vamos analisá-lo com atenção. Entraremos em contacto brevemente.",
+        "ref": "Referência do pedido",
+        "service": "Serviço",
+        "footer": "Este email foi enviado automaticamente por {brand} porque submeteste um pedido de orçamento no nosso website. Nunca pedimos palavras-passe ou dados de pagamento por email.",
+    },
+    "en": {
+        "subject": "We've received your quote request — TEKNOVA",
+        "hello": "Hi {name},",
+        "body": "Thank you for getting in touch. We've received your quote request and will review it carefully. We'll be in touch shortly.",
+        "ref": "Request reference",
+        "service": "Service",
+        "footer": "This email was sent automatically by {brand} because you submitted a quote request on our website. We never ask for passwords or payment details by email.",
+    },
+}
+
+
+async def send_quote_confirmation(*, to: str, name: str, service: str, quote_id: str, lang: str) -> None:
+    c = CONFIRM_TEXT.get(lang, CONFIRM_TEXT["pt"])
+    html = (
+        f'<table role="presentation" width="100%" style="background:#080A0F"><tr><td style="padding:32px;font-family:Arial,sans-serif;color:#FFFFFF">'
+        f'<p style="font-size:22px;font-weight:bold;margin:0 0 24px">TEK<span style="color:#FF1744">NOVA</span>'
+        f'<br><span style="font-size:11px;letter-spacing:3px;color:#9299A6;font-weight:normal">TECHNOLOGY SOLUTIONS</span></p>'
+        f'<p style="margin:0 0 12px">{escape(c["hello"].format(name=name))}</p>'
+        f'<p style="color:#C9CDD4;line-height:1.6;margin:0 0 20px">{escape(c["body"])}</p>'
+        f'<table role="presentation" style="border:1px solid #2A2F3A;background:#11151D;width:100%"><tr><td style="padding:16px;font-size:14px;color:#C9CDD4">'
+        f'<strong style="color:#FFFFFF">{escape(c["service"])}:</strong> {escape(service)}<br>'
+        f'<strong style="color:#FFFFFF">{escape(c["ref"])}:</strong> {escape(quote_id[:8].upper())}'
+        f'</td></tr></table>'
+        f'<p style="font-size:12px;color:#9299A6;margin-top:28px;line-height:1.5">{escape(c["footer"].format(brand=EMAIL_FROM_NAME))}</p>'
+        f'</td></tr></table>'
+    )
+    try:
+        await send_email(to=to, subject=c["subject"], html=html)
+    except Exception as exc:  # owner already notified; never fail the request for the receipt
+        logger.warning("Quote confirmation email failed for %s: %s", quote_id, exc)
+
+
 # ---------------------------------------------------------------------------
 # Indexes
 # ---------------------------------------------------------------------------
@@ -271,11 +312,13 @@ async def create_quote(
     email: EmailStr = Form(...),
     phone: str = Form(""),
     service_type: str = Form(...),
+    service_label: str = Form(""),
     equipment: str = Form(""),
     brand_model: str = Form(""),
     description: str = Form(...),
     accept_privacy: bool = Form(...),
     website: str = Form(""),  # honeypot
+    lang: str = Form("pt"),
     photos: List[UploadFile] = File(default=[]),
 ):
     _rate_limit(request.client.host if request.client else "unknown")
@@ -332,6 +375,8 @@ async def create_quote(
     )
     await send_email(to=OWNER_EMAIL, subject=f"[TEKNOVA] Pedido de orçamento — {name}",
                      html=html, reply_to=email, attachments=attachments)
+    await send_quote_confirmation(to=email, name=name.strip(), service=service_label or service_type,
+                                  quote_id=quote_id, lang=lang if lang in ("pt", "en") else "pt")
     return {"status": "success", "id": quote_id}
 
 

@@ -20,6 +20,8 @@ OWNER_EMAIL (recipient — currently delivered@resend.dev TEST address), CONTACT
 - All 5 pages + legal pages, fixed header, mobile animated menu, PT|EN switcher, footer
 - Quote & contact forms working end-to-end (DB + email), tested desktop/tablet/mobile, both languages
 
+- Customer confirmation email (2026-11-14): after a quote request, customer gets automatic email in the site language they used (PT/EN) with service + request reference; failure is logged and never blocks the request
+
 ## Backlog
 - P0: set real OWNER_EMAIL and contact data; upload real logo
 - P1: admin page to view requests; prerendering for SEO crawlers (SPA); sitemap.xml
