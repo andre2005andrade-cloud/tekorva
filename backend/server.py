@@ -516,6 +516,38 @@ async def admin_summary():
         "quotes_new": await db.quotes.count_documents(unanswered),
         "contacts_new": await db.contacts.count_documents(unanswered),
         "latest_quote_at": latest[0]["created_at"] if latest else None,
+        "month": await _month_stats(),
+    }
+
+
+async def _month_stats() -> dict:
+    """Current calendar month (Europe/Lisbon): requests, answered rate, total quoted."""
+    now = datetime.now(LISBON)
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    since = {"created_at": {"$gte": start.astimezone(timezone.utc).isoformat()}}
+    agg = await db.quotes.aggregate([
+        {"$match": since},
+        {"$group": {
+            "_id": None,
+            "total": {"$sum": 1},
+            "answered": {"$sum": {"$cond": [{"$eq": ["$status", "answered"]}, 1, 0]}},
+            "quoted_total": {"$sum": {"$ifNull": ["$quoted_price", 0]}},
+            "quoted_count": {"$sum": {"$cond": [{"$gt": ["$quoted_price", None]}, 1, 0]}},
+        }},
+    ]).to_list(1)
+    q = agg[0] if agg else {"total": 0, "answered": 0, "quoted_total": 0, "quoted_count": 0}
+    contacts_total = await db.contacts.count_documents(since)
+    contacts_answered = await db.contacts.count_documents({**since, "status": "answered"})
+    all_total = q["total"] + contacts_total
+    all_answered = q["answered"] + contacts_answered
+    return {
+        "label": now.strftime("%Y-%m"),
+        "quotes": q["total"],
+        "contacts": contacts_total,
+        "answered": all_answered,
+        "answered_rate": round(all_answered / all_total * 100) if all_total else None,
+        "quoted_total": round(q["quoted_total"], 2),
+        "quoted_count": q["quoted_count"],
     }
 
 

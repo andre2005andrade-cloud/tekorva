@@ -44,10 +44,12 @@ function badgeIcon(count) {
  * title and a red badge on the favicon; toasts and calls onNewQuote when new
  * quote requests arrive.
  */
-export function useRequestAlerts({ enabled, baseTitle, onNew }) {
+export function useRequestAlerts({ enabled, baseTitle, onNew, onSummary }) {
   const prev = useRef(null);
   const onNewRef = useRef(onNew);
   onNewRef.current = onNew;
+  const onSummaryRef = useRef(onSummary);
+  onSummaryRef.current = onSummary;
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -72,6 +74,7 @@ export function useRequestAlerts({ enabled, baseTitle, onNew }) {
           if (newQuotes > 0 || newContacts > 0) onNewRef.current?.();
         }
         prev.current = s;
+        onSummaryRef.current?.(s);
         apply(s);
       } catch {
         /* network hiccup: try again next tick */
@@ -96,6 +99,7 @@ export function useRequestAlerts({ enabled, baseTitle, onNew }) {
       try {
         const s = await getSummary();
         prev.current = s;
+        onSummaryRef.current?.(s);
         const total = s.quotes_new + s.contacts_new;
         document.title = total > 0 ? `(${total}) ${baseTitle}` : baseTitle;
         setFavicon(total > 0 ? await badgeIcon(total) : BASE_ICON);

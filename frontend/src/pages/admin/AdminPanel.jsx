@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LogOut, Image as ImageIcon, Inbox, FileText, MessageSquare, Search, X, KeyRound, Download } from "lucide-react";
+import { LogOut, Image as ImageIcon, Inbox, FileText, MessageSquare, Search, X, KeyRound, Download, RefreshCw } from "lucide-react";
+import { MonthSummary } from "./MonthSummary";
 import { useRequestAlerts } from "../../lib/useRequestAlerts";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { toast } from "sonner";
@@ -33,6 +34,9 @@ export default function AdminPanel() {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [pwOpen, setPwOpen] = useState(false);
+  const [month, setMonth] = useState(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncedAt, setSyncedAt] = useState(null);
 
   useEffect(() => {
     const id = setTimeout(() => setSearch(query.trim()), 300);
@@ -64,7 +68,25 @@ export default function AdminPanel() {
     if (admin) load();
   }, [admin, load]);
 
-  const alerts = useRequestAlerts({ enabled: !!admin, baseTitle: "Área reservada — TEKORVA", onNew: load });
+  const alerts = useRequestAlerts({
+    enabled: !!admin,
+    baseTitle: "Área reservada — TEKORVA",
+    onNew: load,
+    onSummary: (s) => {
+      setMonth(s.month);
+      setSyncedAt(new Date());
+    },
+  });
+
+  const sync = async () => {
+    setSyncing(true);
+    try {
+      await Promise.all([load(), alerts.refresh()]);
+      toast.success("Informação sincronizada");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const update = async (item, changes) => {
     setBusyId(item.id);
@@ -73,7 +95,7 @@ export default function AdminPanel() {
       if (changes.status) toast.success(changes.status === "answered" ? "Marcado como respondido" : "Reaberto");
       else toast.success("Notas guardadas");
       await load();
-      if (changes.status) alerts.refresh();
+      alerts.refresh();
     } catch {
       toast.error("Não foi possível guardar as alterações.");
     } finally {
@@ -115,9 +137,30 @@ export default function AdminPanel() {
 
       <main className="mx-auto max-w-6xl px-5 sm:px-8 py-10">
         <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[#FF1744]">Área reservada</p>
-        <h1 className="mt-3 font-head text-3xl md:text-4xl font-bold tracking-tight text-white">
-          {SECTIONS.find((x) => x.key === section).label}
-        </h1>
+        <div className="mt-3 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+          <h1 className="font-head text-3xl md:text-4xl font-bold tracking-tight text-white">
+            {SECTIONS.find((x) => x.key === section).label}
+          </h1>
+          <div className="flex items-center gap-3">
+            {syncedAt && (
+              <span className="text-xs text-[#9299A6]" data-testid="admin-synced-at">
+                Sincronizado às {syncedAt.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={sync}
+              disabled={syncing}
+              className="inline-flex items-center gap-2 bg-[#FF1744] text-white text-sm font-semibold px-4 py-2.5 rounded-sm hover:bg-[#D50032] transition-colors disabled:opacity-70"
+              data-testid="admin-sync"
+            >
+              <RefreshCw size={16} className={syncing ? "animate-spin" : ""} />
+              {syncing ? "A sincronizar..." : "Sincronizar"}
+            </button>
+          </div>
+        </div>
+
+        <MonthSummary month={month} />
 
         <div className="mt-6 inline-flex flex-wrap gap-2" data-testid="admin-sections">
           {SECTIONS.map(({ key, label, Icon }) => (
