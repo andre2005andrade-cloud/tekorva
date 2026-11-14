@@ -6,7 +6,7 @@ import bcrypt
 import jwt
 from bson import ObjectId
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 
 JWT_ALGORITHM = "HS256"
 ACCESS_MINUTES = 8 * 60
@@ -38,6 +38,11 @@ def client_ip(request: Request) -> str:
 class LoginInput(BaseModel):
     email: EmailStr
     password: str
+
+
+class ChangePasswordInput(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=10, max_length=128)
 
 
 def build_auth(db):
@@ -98,6 +103,23 @@ def build_auth(db):
     @router.get("/me")
     async def me(request: Request):
         return await get_current_admin(request)
+
+    @router.post("/change-password")
+    async def change_password(payload: ChangePasswordInput, request: Request):
+        admin = await get_current_admin(request)
+        user = await db.users.find_one({"_id": ObjectId(admin["id"])})
+        if not verify_password(payload.current_password, user["password_hash"]):
+            raise HTTPException(status_code=400, detail="A palavra-passe atual está incorreta.")
+        new = payload.new_password
+        if not (any(c.isalpha() for c in new) and any(c.isdigit() for c in new)):
+            raise HTTPException(status_code=400, detail="A nova palavra-passe deve ter letras e números.")
+        if new == payload.current_password:
+            raise HTTPException(status_code=400, detail="A nova palavra-passe deve ser diferente da atual.")
+        await db.users.update_one({"_id": user["_id"]}, {"$set": {
+            "password_hash": hash_password(new),
+            "password_changed_at": datetime.now(timezone.utc).isoformat(),
+        }})
+        return {"status": "ok"}
 
     async def seed_admin():
         email = os.environ["ADMIN_EMAIL"].lower()

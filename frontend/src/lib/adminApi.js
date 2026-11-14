@@ -15,7 +15,13 @@ export const adminLogin = (email, password) => admin.post("/auth/login", { email
 export const adminLogout = () => admin.post("/auth/logout").then((r) => r.data);
 export const adminMe = () => admin.get("/auth/me").then((r) => r.data);
 // kind: "quotes" | "contacts"
-export const listRequests = (kind, status) =>
-  admin.get(`/admin/${kind}`, { params: status && status !== "all" ? { status } : {} }).then((r) => r.data);
+export const listRequests = (kind, status, q) => {
+  const params = {};
+  if (status && status !== "all") params.status = status;
+  if (q && q.trim()) params.q = q.trim();
+  return admin.get(`/admin/${kind}`, { params }).then((r) => r.data);
+};
+export const changePassword = (current_password, new_password) =>
+  admin.post("/auth/change-password", { current_password, new_password }).then((r) => r.data);
 export const updateRequest = (kind, id, changes) => admin.patch(`/admin/${kind}/${id}`, changes).then((r) => r.data);
 export const photoUrl = (id, index) => `${API}/admin/quotes/${id}/photos/${index}`;

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LogOut, Image as ImageIcon, Inbox, FileText, MessageSquare } from "lucide-react";
+import { LogOut, Image as ImageIcon, Inbox, FileText, MessageSquare, Search, X, KeyRound } from "lucide-react";
+import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { toast } from "sonner";
 import { Logo } from "../../components/Logo";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "../../components/ui/dialog";
@@ -28,6 +29,14 @@ export default function AdminPanel() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
   const [photo, setPhoto] = useState(null);
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [pwOpen, setPwOpen] = useState(false);
+
+  useEffect(() => {
+    const id = setTimeout(() => setSearch(query.trim()), 300);
+    return () => clearTimeout(id);
+  }, [query]);
 
   useEffect(() => {
     document.title = "Área reservada — TEKORVA";
@@ -38,7 +47,7 @@ export default function AdminPanel() {
     setLoading(true);
     try {
       const [current, other] = await Promise.all([
-        listRequests(section, tab),
+        listRequests(section, tab, search),
         listRequests(section === "quotes" ? "contacts" : "quotes", "new"),
       ]);
       setData(current);
@@ -49,7 +58,7 @@ export default function AdminPanel() {
     } finally {
       setLoading(false);
     }
-  }, [section, tab, navigate]);
+  }, [section, tab, search, navigate]);
 
   useEffect(() => {
     if (admin) load();
@@ -84,6 +93,13 @@ export default function AdminPanel() {
           <div className="flex items-center gap-4">
             <span className="hidden sm:inline text-sm text-[#9299A6]">{admin.email}</span>
             <button
+              onClick={() => setPwOpen(true)}
+              className="inline-flex items-center gap-2 text-sm text-[#9299A6] hover:text-white transition-colors"
+              data-testid="admin-change-password"
+            >
+              <KeyRound size={16} /> <span className="hidden sm:inline">Palavra-passe</span>
+            </button>
+            <button
               onClick={logout}
               className="inline-flex items-center gap-2 text-sm text-[#9299A6] hover:text-[#FF1744] transition-colors"
               data-testid="admin-logout"
@@ -108,6 +124,8 @@ export default function AdminPanel() {
               onClick={() => {
                 setSection(key);
                 setTab("new");
+                setQuery("");
+                setSearch("");
               }}
               className={`inline-flex items-center gap-2 text-sm font-medium px-4 py-2.5 rounded-sm border transition-colors ${
                 section === key
@@ -146,13 +164,38 @@ export default function AdminPanel() {
           ))}
         </div>
 
-        <div className="mt-8 space-y-4">
+        <div className="mt-6 flex flex-col sm:flex-row sm:items-center gap-3">
+          <label className="relative flex-1 max-w-xl">
+            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9299A6]" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={section === "quotes" ? "Pesquisar por nome, email, telefone ou serviço..." : "Pesquisar por nome, email, telefone ou mensagem..."}
+              aria-label="Pesquisar"
+              className="w-full bg-[#11151D] border border-[rgba(146,153,166,0.25)] rounded-sm pl-10 pr-10 py-2.5 text-sm text-white placeholder-[#5c6470] focus:outline-none focus:border-[#FF1744] transition-colors [&::-webkit-search-cancel-button]:hidden"
+              data-testid="admin-search"
+            />
+            {query && (
+              <button type="button" onClick={() => setQuery("")} aria-label="Limpar pesquisa" className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9299A6] hover:text-white" data-testid="admin-search-clear">
+                <X size={16} />
+              </button>
+            )}
+          </label>
+          {search && !loading && (
+            <p className="text-sm text-[#9299A6]" data-testid="admin-search-results">
+              {data.items.length} {data.items.length === 1 ? "resultado" : "resultados"} para “{search}”
+            </p>
+          )}
+        </div>
+
+        <div className="mt-6 space-y-4">
           {loading ? (
             <p className="text-[#9299A6] text-sm" data-testid="admin-loading">A carregar...</p>
           ) : data.items.length === 0 ? (
             <div className="text-center py-20 border border-dashed border-[rgba(146,153,166,0.2)] rounded-sm" data-testid="admin-empty">
               <Inbox size={36} className="mx-auto text-[#9299A6]" strokeWidth={1.5} />
-              <p className="mt-4 text-[#9299A6]">Sem pedidos nesta lista.</p>
+              <p className="mt-4 text-[#9299A6]">{search ? "Nenhum resultado encontrado." : "Sem pedidos nesta lista."}</p>
             </div>
           ) : (
             data.items.map((item) =>
@@ -165,6 +208,8 @@ export default function AdminPanel() {
           )}
         </div>
       </main>
+
+      <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} />
 
       <Dialog open={!!photo} onOpenChange={(o) => !o && setPhoto(null)}>
         <DialogContent className="max-w-4xl bg-[#11151D] border-[rgba(146,153,166,0.2)] text-white rounded-sm" data-testid="admin-photo-dialog">

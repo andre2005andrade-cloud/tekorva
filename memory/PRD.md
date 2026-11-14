@@ -29,8 +29,11 @@ OWNER_EMAIL (recipient — currently delivered@resend.dev TEST address), CONTACT
 
 - Admin panel v2 (2026-11-14): sections "Pedidos de orçamento" / "Mensagens de contacto" (with unanswered badges); both support answered marking; private notes on both + quoted price (EUR) on quotes. API: GET/PATCH /api/admin/contacts, PATCH accepts {status?, notes?, quoted_price?, clear_price?}
 
+- Admin panel v3 (2026-11-14): change password dialog (POST /api/auth/change-password: current pw check, min 10 chars, letters+digits); debounced search (?q=) across name/email/phone/service/equipment (quotes) and name/email/phone/message (contacts), regex-escaped, case-insensitive
+- Favicon/app icons (2026-11-14): favicon.ico, favicon-32, apple-touch-icon, icon-192/512 + manifest.json generated from TK mark
+
 ## Backlog
-- P0: set real OWNER_EMAIL and contact data; favicon from TK mark
+- P0: set real OWNER_EMAIL and contact data
 - P1: prerendering for SEO crawlers (SPA); sitemap.xml
 - P2: Google Maps embed, FAQ section, project gallery
 

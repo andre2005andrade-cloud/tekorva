@@ -437,9 +437,19 @@ class RequestUpdate(BaseModel):
 ADMIN_COLLECTIONS = {"quotes": "Pedido não encontrado", "contacts": "Mensagem não encontrada"}
 
 
-async def _list_requests(collection: str, status: Optional[str], limit: int) -> dict:
+SEARCH_FIELDS = {
+    "quotes": ["name", "email", "phone", "service_type", "equipment", "brand_model", "id"],
+    "contacts": ["name", "email", "phone", "message", "id"],
+}
+
+
+async def _list_requests(collection: str, status: Optional[str], limit: int, q: Optional[str] = None) -> dict:
     coll = db[collection]
     query = {"status": "answered"} if status == "answered" else ({"status": {"$ne": "answered"}} if status == "new" else {})
+    term = (q or "").strip()
+    if term:
+        rx = {"$regex": re.escape(term), "$options": "i"}
+        query = {**query, "$or": [{f: rx} for f in SEARCH_FIELDS[collection]]}
     items = await coll.find(query, {"_id": 0}).sort("created_at", -1).limit(limit).to_list(limit)
     for item in items:
         item["status"] = item.get("status") or "new"
@@ -447,7 +457,8 @@ async def _list_requests(collection: str, status: Optional[str], limit: int) -> 
         item.setdefault("answered_at", None)
     total = await coll.count_documents({})
     answered = await coll.count_documents({"status": "answered"})
-    return {"items": items, "counts": {"all": total, "answered": answered, "new": total - answered}}
+    return {"items": items, "counts": {"all": total, "answered": answered, "new": total - answered},
+            "matches": len(items) if term else None}
 
 
 async def _update_request(collection: str, item_id: str, payload: RequestUpdate) -> dict:
@@ -473,8 +484,8 @@ async def _update_request(collection: str, item_id: str, payload: RequestUpdate)
 
 @admin_router.get("/quotes")
 async def list_quotes(status: Optional[str] = Query(None, pattern="^(new|answered)$"),
-                      limit: int = Query(200, ge=1, le=500)):
-    return await _list_requests("quotes", status, limit)
+                      limit: int = Query(200, ge=1, le=500), q: Optional[str] = Query(None, max_length=100)):
+    return await _list_requests("quotes", status, limit, q)
 
 
 @admin_router.patch("/quotes/{quote_id}")
@@ -484,8 +495,8 @@ async def update_quote(quote_id: str, payload: RequestUpdate):
 
 @admin_router.get("/contacts")
 async def list_contacts(status: Optional[str] = Query(None, pattern="^(new|answered)$"),
-                        limit: int = Query(200, ge=1, le=500)):
-    return await _list_requests("contacts", status, limit)
+                        limit: int = Query(200, ge=1, le=500), q: Optional[str] = Query(None, max_length=100)):
+    return await _list_requests("contacts", status, limit, q)
 
 
 @admin_router.patch("/contacts/{contact_id}")
