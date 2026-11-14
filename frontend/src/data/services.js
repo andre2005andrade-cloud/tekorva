@@ -1,4 +1,4 @@
-// Serviços TEKNOVA — conteúdo bilingue (PT-PT / EN)
+// Serviços TEKORVA — conteúdo bilingue (PT-PT / EN)
 export const SERVICES = [
   {
     id: "hardware",

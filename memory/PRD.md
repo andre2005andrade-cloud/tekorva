@@ -1,7 +1,7 @@
-# TEKNOVA – Technology Solutions — PRD
+# TEKORVA – Technology Solutions — PRD
 
 ## Original problem statement
-Bilingual (PT-PT default / EN) professional website for TEKNOVA, IT repair & technology solutions company. Pages: Home, Serviços, Sobre Nós, Contactos, Pedir Orçamento (+ Privacy/Terms). Dark minimal tech identity (#080A0F, #11151D, #FF1744, #FFFFFF, #9299A6), circuit-inspired graphics, real form sending to company email, spam protection, server validation, SEO/OG/hreflang, /pt and /en URLs, localStorage language persistence. No invented business data.
+Bilingual (PT-PT default / EN) professional website for TEKORVA, IT repair & technology solutions company. Pages: Home, Serviços, Sobre Nós, Contactos, Pedir Orçamento (+ Privacy/Terms). Dark minimal tech identity (#080A0F, #11151D, #FF1744, #FFFFFF, #9299A6), circuit-inspired graphics, real form sending to company email, spam protection, server validation, SEO/OG/hreflang, /pt and /en URLs, localStorage language persistence. No invented business data.
 
 ## Defaults chosen (user skipped questions)
 - Forms: saved in MongoDB AND emailed (Emergent-managed Resend)
@@ -26,3 +26,5 @@ OWNER_EMAIL (recipient — currently delivered@resend.dev TEST address), CONTACT
 - P0: set real OWNER_EMAIL and contact data; upload real logo
 - P1: admin page to view requests; prerendering for SEO crawlers (SPA); sitemap.xml
 - P2: Google Maps embed, FAQ section, project gallery
+
+- Rebrand (2026-11-14): company renamed TEKNOVA -> TEKORVA across site, SEO/OG, emails (sender name, templates), placeholder email geral@tekorva.pt

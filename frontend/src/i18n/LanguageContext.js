@@ -33,7 +33,7 @@ export function LanguageProvider({ children }) {
     (next) => {
       if (!LANGS.includes(next) || next === lang) return;
       try {
-        localStorage.setItem("teknova_lang", next);
+        localStorage.setItem("tekorva_lang", next);
       } catch (e) {
         /* ignore */
       }

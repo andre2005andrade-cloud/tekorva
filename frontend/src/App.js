@@ -12,7 +12,7 @@ import Legal from "@/pages/Legal";
 
 function preferredLang() {
   try {
-    const saved = localStorage.getItem("teknova_lang");
+    const saved = localStorage.getItem("tekorva_lang");
     if (LANGS.includes(saved)) return saved;
   } catch (e) {
     /* ignore */
@@ -24,7 +24,7 @@ function LangGuard({ children }) {
   const lang = window.location.pathname.split("/")[1];
   if (!LANGS.includes(lang)) return <Navigate to={`/${preferredLang()}`} replace />;
   try {
-    localStorage.setItem("teknova_lang", lang);
+    localStorage.setItem("tekorva_lang", lang);
   } catch (e) {
     /* ignore */
   }

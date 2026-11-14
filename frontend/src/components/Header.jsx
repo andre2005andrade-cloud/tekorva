@@ -72,7 +72,7 @@ export function Header() {
     >
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <div className="flex h-[72px] items-center justify-between">
-          <Link to={to("/")} data-testid="nav-logo-link" aria-label="TEKNOVA">
+          <Link to={to("/")} data-testid="nav-logo-link" aria-label="TEKORVA">
             <Logo />
           </Link>
 

@@ -12,7 +12,7 @@
         "Pedir Orçamento",
         "Contactos"
       ],
-      "name": "TEKNOVA",
+      "name": "TEKORVA",
       "tone": "Dark premium tech-company",
       "axes": [
         "minimalist",
@@ -58,7 +58,7 @@
       },
       {
         "slot": "brand_name",
-        "text": "TEKNOVA",
+        "text": "TEKORVA",
         "source": "brief"
       },
       {
@@ -159,7 +159,7 @@
     {
       "url": "https://images.unsplash.com/photo-1650661926447-9efb2610f64c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2OTV8MHwxfHNlYXJjaHwxfHxjb21wdXRlciUyMHJlcGFpciUyMGRhcmt8ZW58MHx8fHwxNzk0NjAxNjI1fDA&ixlib=rb-4.1.0&q=85",
       "description": "Laptop sits on a desk in a dark room",
-      "category": "porque_teknova_image"
+      "category": "porque_tekorva_image"
     },
     {
       "url": "https://images.unsplash.com/photo-1696710257827-75e2e5954059?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1OTV8MHwxfHNlYXJjaHwyfHxjdXN0b20lMjBwYyUyMGJ1aWxkfGVufDB8fHx8MTc5NDYwMTYyOXww&ixlib=rb-4.1.0&q=85",

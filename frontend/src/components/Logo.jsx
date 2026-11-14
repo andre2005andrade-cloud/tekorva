@@ -29,7 +29,7 @@ export function Logo({ onClick, withSlogan = false }) {
       <LogoMark size={34} className="text-white" />
       <div className="leading-none">
         <span className="font-head font-extrabold tracking-tight text-xl text-white">
-          TEK<span className="text-[#FF1744]">NOVA</span>
+          TEK<span className="text-[#FF1744]">ORVA</span>
         </span>
         {withSlogan && (
           <span className="block text-[10px] uppercase tracking-[0.3em] text-[#9299A6] mt-1">

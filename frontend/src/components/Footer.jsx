@@ -123,7 +123,7 @@ export function Footer({ config }) {
 
         <div className="mt-14 pt-8 border-t border-[rgba(146,153,166,0.15)] flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-xs text-[#9299A6]">
-            © {year} TEKNOVA — Technology Solutions. {t("footer.rights")}
+            © {year} TEKORVA — Technology Solutions. {t("footer.rights")}
           </p>
           <div className="flex items-center gap-6">
             <Link to={to("/legal/privacidade")} className="text-xs text-[#9299A6] hover:text-white transition-colors" data-testid="footer-privacy">

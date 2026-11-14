@@ -150,7 +150,7 @@ async def send_email(*, to: str, subject: str, html: str, reply_to: Optional[str
 
 CONFIRM_TEXT = {
     "pt": {
-        "subject": "Recebemos o teu pedido de orçamento — TEKNOVA",
+        "subject": "Recebemos o teu pedido de orçamento — TEKORVA",
         "hello": "Olá {name},",
         "body": "Obrigado pelo teu contacto. Recebemos o teu pedido de orçamento e vamos analisá-lo com atenção. Entraremos em contacto brevemente.",
         "ref": "Referência do pedido",
@@ -158,7 +158,7 @@ CONFIRM_TEXT = {
         "footer": "Este email foi enviado automaticamente por {brand} porque submeteste um pedido de orçamento no nosso website. Nunca pedimos palavras-passe ou dados de pagamento por email.",
     },
     "en": {
-        "subject": "We've received your quote request — TEKNOVA",
+        "subject": "We've received your quote request — TEKORVA",
         "hello": "Hi {name},",
         "body": "Thank you for getting in touch. We've received your quote request and will review it carefully. We'll be in touch shortly.",
         "ref": "Request reference",
@@ -172,7 +172,7 @@ async def send_quote_confirmation(*, to: str, name: str, service: str, quote_id:
     c = CONFIRM_TEXT.get(lang, CONFIRM_TEXT["pt"])
     html = (
         f'<table role="presentation" width="100%" style="background:#080A0F"><tr><td style="padding:32px;font-family:Arial,sans-serif;color:#FFFFFF">'
-        f'<p style="font-size:22px;font-weight:bold;margin:0 0 24px">TEK<span style="color:#FF1744">NOVA</span>'
+        f'<p style="font-size:22px;font-weight:bold;margin:0 0 24px">TEK<span style="color:#FF1744">ORVA</span>'
         f'<br><span style="font-size:11px;letter-spacing:3px;color:#9299A6;font-weight:normal">TECHNOLOGY SOLUTIONS</span></p>'
         f'<p style="margin:0 0 12px">{escape(c["hello"].format(name=name))}</p>'
         f'<p style="color:#C9CDD4;line-height:1.6;margin:0 0 20px">{escape(c["body"])}</p>'
@@ -257,7 +257,7 @@ class ContactCreate(BaseModel):
 # ---------------------------------------------------------------------------
 @api_router.get("/")
 async def root():
-    return {"message": "TEKNOVA API"}
+    return {"message": "TEKORVA API"}
 
 
 @api_router.get("/config")
@@ -292,7 +292,7 @@ async def create_contact(payload: ContactCreate, request: Request):
 
     html = (
         f'<table role="presentation" width="100%"><tr><td style="padding:24px;font-family:Arial,sans-serif;color:#111">'
-        f'<h2 style="color:#FF1744;margin:0 0 12px">Nova mensagem de contacto — TEKNOVA</h2>'
+        f'<h2 style="color:#FF1744;margin:0 0 12px">Nova mensagem de contacto — TEKORVA</h2>'
         f'<p><strong>Nome:</strong> {escape(doc.name)}</p>'
         f'<p><strong>Email:</strong> {escape(doc.email)}</p>'
         f'<p><strong>Telefone:</strong> {escape(doc.phone or "-")}</p>'
@@ -300,7 +300,7 @@ async def create_contact(payload: ContactCreate, request: Request):
         f'<p style="font-size:12px;color:#888;margin-top:24px">Enviado através do site {escape(EMAIL_FROM_NAME)}.</p>'
         f'</td></tr></table>'
     )
-    await send_email(to=OWNER_EMAIL, subject=f"[TEKNOVA] Novo contacto de {doc.name}",
+    await send_email(to=OWNER_EMAIL, subject=f"[TEKORVA] Novo contacto de {doc.name}",
                      html=html, reply_to=doc.email)
     return {"status": "success", "id": doc.id}
 
@@ -361,7 +361,7 @@ async def create_quote(
                    if saved_photos else "")
     html = (
         f'<table role="presentation" width="100%"><tr><td style="padding:24px;font-family:Arial,sans-serif;color:#111">'
-        f'<h2 style="color:#FF1744;margin:0 0 12px">Novo pedido de orçamento — TEKNOVA</h2>'
+        f'<h2 style="color:#FF1744;margin:0 0 12px">Novo pedido de orçamento — TEKORVA</h2>'
         f'<p><strong>Nome:</strong> {escape(name)}</p>'
         f'<p><strong>Email:</strong> {escape(email)}</p>'
         f'<p><strong>Telefone:</strong> {escape(phone or "-")}</p>'
@@ -373,7 +373,7 @@ async def create_quote(
         f'<p style="font-size:12px;color:#888;margin-top:24px">Enviado através do site {escape(EMAIL_FROM_NAME)}.</p>'
         f'</td></tr></table>'
     )
-    await send_email(to=OWNER_EMAIL, subject=f"[TEKNOVA] Pedido de orçamento — {name}",
+    await send_email(to=OWNER_EMAIL, subject=f"[TEKORVA] Pedido de orçamento — {name}",
                      html=html, reply_to=email, attachments=attachments)
     await send_quote_confirmation(to=email, name=name.strip(), service=service_label or service_type,
                                   quote_id=quote_id, lang=lang if lang in ("pt", "en") else "pt")
