@@ -7,7 +7,9 @@ import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { toast } from "sonner";
 import { Logo } from "../../components/Logo";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "../../components/ui/dialog";
-import { adminLogout, adminMe, listRequests, updateRequest, photoUrl, quotesExportUrl } from "../../lib/adminApi";
+import { adminMe, listRequests, updateRequest, photoUrl, quotesExportUrl } from "../../lib/adminApi";
+import { hasAdminSession, endAdminSession, preferredSitePath } from "../../lib/adminSession";
+import { STAGES, stageLabel } from "./stages";
 import { QuoteCard, ContactCard } from "./RequestCards";
 
 const SECTIONS = [
@@ -37,6 +39,7 @@ export default function AdminPanel() {
   const [month, setMonth] = useState(null);
   const [syncing, setSyncing] = useState(false);
   const [syncedAt, setSyncedAt] = useState(null);
+  const [stageFilter, setStageFilter] = useState("all");
 
   useEffect(() => {
     const id = setTimeout(() => setSearch(query.trim()), 300);
@@ -44,14 +47,32 @@ export default function AdminPanel() {
   }, [query]);
 
   useEffect(() => {
+    // New tab / tab was closed since login -> force a fresh login.
+    if (!hasAdminSession()) {
+      endAdminSession().then(() => navigate("/admin/login", { replace: true }));
+      return;
+    }
     adminMe().then(setAdmin).catch(() => navigate("/admin/login", { replace: true }));
+  }, [navigate]);
+
+  // Shift+F10 closes the back-office: logs out and returns to the public site.
+  useEffect(() => {
+    const onKey = async (e) => {
+      if (e.shiftKey && e.key === "F10") {
+        e.preventDefault();
+        await endAdminSession();
+        navigate(preferredSitePath(), { replace: true });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [navigate]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const [current, other] = await Promise.all([
-        listRequests(section, tab, search),
+        listRequests(section, tab, search, section === "quotes" ? stageFilter : undefined),
         listRequests(section === "quotes" ? "contacts" : "quotes", "new"),
       ]);
       setData(current);
@@ -62,7 +83,7 @@ export default function AdminPanel() {
     } finally {
       setLoading(false);
     }
-  }, [section, tab, search, navigate]);
+  }, [section, tab, search, stageFilter, navigate]);
 
   useEffect(() => {
     if (admin) load();
@@ -93,6 +114,7 @@ export default function AdminPanel() {
     try {
       await updateRequest(section, item.id, changes);
       if (changes.status) toast.success(changes.status === "answered" ? "Marcado como respondido" : "Reaberto");
+      else if (changes.stage) toast.success(changes.stage === "none" ? "Estado da reparação removido" : `Estado: ${stageLabel(changes.stage)}`);
       else toast.success("Notas guardadas");
       await load();
       alerts.refresh();
@@ -104,7 +126,7 @@ export default function AdminPanel() {
   };
 
   const logout = async () => {
-    await adminLogout().catch(() => {});
+    await endAdminSession();
     navigate("/admin/login", { replace: true });
   };
 
@@ -172,6 +194,7 @@ export default function AdminPanel() {
                 setTab("new");
                 setQuery("");
                 setSearch("");
+                setStageFilter("all");
               }}
               className={`inline-flex items-center gap-2 text-sm font-medium px-4 py-2.5 rounded-sm border transition-colors ${
                 section === key
@@ -228,6 +251,21 @@ export default function AdminPanel() {
               </button>
             )}
           </label>
+          {section === "quotes" && (
+            <select
+              value={stageFilter}
+              onChange={(e) => setStageFilter(e.target.value)}
+              aria-label="Filtrar por estado da reparação"
+              className="bg-[#11151D] border border-[rgba(146,153,166,0.25)] rounded-sm px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF1744]"
+              data-testid="admin-stage-filter"
+            >
+              <option value="all">Todos os estados</option>
+              <option value="none">Sem estado de reparação</option>
+              {STAGES.map((st) => (
+                <option key={st.key} value={st.key}>{st.label}</option>
+              ))}
+            </select>
+          )}
           {section === "quotes" && (
             <a
               href={quotesExportUrl}

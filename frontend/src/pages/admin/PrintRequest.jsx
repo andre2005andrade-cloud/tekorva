@@ -3,6 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Printer, X } from "lucide-react";
 import { getRequest, photoUrl } from "../../lib/adminApi";
 import { getConfig } from "../../lib/api";
+import { hasAdminSession, endAdminSession } from "../../lib/adminSession";
+import { stageLabel } from "./stages";
 
 const KINDS = {
   quotes: { title: "Pedido de Orçamento / Reparação", short: "Orçamento" },
@@ -53,6 +55,10 @@ export default function PrintRequest() {
 
   useEffect(() => {
     if (!meta) return;
+    if (!hasAdminSession()) {
+      endAdminSession().then(() => navigate("/admin/login", { replace: true }));
+      return;
+    }
     getRequest(kind, id)
       .then((data) => {
         setItem(data);
@@ -135,6 +141,9 @@ export default function PrintRequest() {
                 <Field label="Tipo de serviço" value={item.service_type} />
                 <Field label="Equipamento" value={item.equipment} />
                 <Field label="Marca e modelo" value={item.brand_model} />
+              </div>
+              <div className="mt-5 grid grid-cols-3 gap-5">
+                <Field label="Estado da reparação" value={stageLabel(item.stage)} />
               </div>
               <div className="mt-5 grid grid-cols-2">
                 <Field label="Descrição do problema ou pedido" value={item.description} wide />

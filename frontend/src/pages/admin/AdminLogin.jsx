@@ -4,6 +4,7 @@ import { Lock, LogIn } from "lucide-react";
 import { Logo } from "../../components/Logo";
 import { CircuitBackground } from "../../components/CircuitBackground";
 import { adminLogin, adminMe, formatApiError } from "../../lib/adminApi";
+import { hasAdminSession, markAdminSession, endAdminSession } from "../../lib/adminSession";
 
 const inputClass =
   "w-full bg-[#080A0F] border border-[rgba(146,153,166,0.25)] rounded-sm px-4 py-3 text-white focus:outline-none focus:border-[#FF1744] transition-colors";
@@ -17,7 +18,8 @@ export default function AdminLogin() {
 
   useEffect(() => {
     document.title = "Área reservada — TEKORVA";
-    adminMe().then(() => navigate("/admin", { replace: true })).catch(() => {});
+    if (hasAdminSession()) adminMe().then(() => navigate("/admin", { replace: true })).catch(() => {});
+    else endAdminSession();
   }, [navigate]);
 
   const onSubmit = async (e) => {
@@ -26,6 +28,7 @@ export default function AdminLogin() {
     setLoading(true);
     try {
       await adminLogin(email, password);
+      markAdminSession();
       navigate("/admin", { replace: true });
     } catch (err) {
       setError(formatApiError(err.response?.data?.detail));

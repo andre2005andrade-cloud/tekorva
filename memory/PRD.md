@@ -43,6 +43,10 @@ OWNER_EMAIL (recipient — currently delivered@resend.dev TEST address), CONTACT
 
 - Individual print (2026-11-14): "Imprimir" button on every quote/contact card opens /admin/imprimir/{quotes|contacts}/{id} — A4 printable document (dark brand header with logo, ref, status, client, request, photos, quoted price, optional internal notes, signature lines for quotes, footer with config contacts); "Imprimir / Guardar PDF". API: GET /api/admin/quotes/{id}, GET /api/admin/contacts/{id}
 
+- Repair stages (2026-11-14): quotes have `stage` (received/diagnosis/waiting_parts/repairing/ready/delivered) + `stage_history`; 6-step clickable tracker on each quote card, stage badge, "Limpar"; filter ?stage= (incl. none); stage on printout and Excel ("Estado da reparação")
+- Footer logo: 5 taps within 3s opens /admin (works on phones)
+- Back-office exit + auto logout (2026-11-14): per-tab sessionStorage marker (lib/adminSession.js). Shift+F10 inside panel = logout + back to site. Going back to the public site, opening /admin in a new tab, or closing the tab forces a new login (server cookie is cleared). Reload keeps session. Print tab opened via window.open inherits the session.
+
 ## Backlog
 - P0: set real OWNER_EMAIL and contact data
 - P1: prerendering for SEO crawlers (SPA); sitemap.xml

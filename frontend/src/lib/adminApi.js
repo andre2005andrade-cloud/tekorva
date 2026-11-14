@@ -15,8 +15,9 @@ export const adminLogin = (email, password) => admin.post("/auth/login", { email
 export const adminLogout = () => admin.post("/auth/logout").then((r) => r.data);
 export const adminMe = () => admin.get("/auth/me").then((r) => r.data);
 // kind: "quotes" | "contacts"
-export const listRequests = (kind, status, q) => {
+export const listRequests = (kind, status, q, stage) => {
   const params = {};
+  if (stage && stage !== "all") params.stage = stage;
   if (status && status !== "all") params.status = status;
   if (q && q.trim()) params.q = q.trim();
   return admin.get(`/admin/${kind}`, { params }).then((r) => r.data);

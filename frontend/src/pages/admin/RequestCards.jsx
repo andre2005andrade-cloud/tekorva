@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Mail, Phone, CheckCircle2, RotateCcw, StickyNote, Save, Euro, Printer } from "lucide-react";
 import { photoUrl } from "../../lib/adminApi";
+import { STAGES, stageIndex, stageLabel } from "./stages";
 
 export const fmtDate = (iso) =>
   iso ? new Date(iso).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" }) : "-";
@@ -128,8 +129,11 @@ function CardShell({ item, kind, title, subjectLabel, onUpdate, busy, children, 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <a
             href={`/admin/imprimir/${kind}s/${item.id}`}
-            target="_blank"
-            rel="noopener noreferrer"
+            onClick={(e) => {
+              // window.open (with opener) carries the per-tab admin session to the print tab
+              e.preventDefault();
+              window.open(`/admin/imprimir/${kind}s/${item.id}`, "_blank");
+            }}
             title="Imprimir ou guardar em PDF"
             className="inline-flex items-center gap-2 border border-[rgba(146,153,166,0.3)] text-white text-sm px-4 py-2 rounded-sm hover:border-[#FF1744] hover:text-[#FF1744] transition-colors"
             data-testid={`admin-${kind}-print-${item.id}`}
@@ -177,14 +181,76 @@ function ContactLinks({ item }) {
   );
 }
 
+// Repair progress tracker: click a step to move the repair to that stage.
+function StageTracker({ q, onUpdate, busy }) {
+  const current = stageIndex(q.stage);
+  const last = (q.stage_history || []).slice(-1)[0];
+  return (
+    <div className="mt-5 border-t border-[rgba(146,153,166,0.12)] pt-4" data-testid={`admin-stage-${q.id}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] uppercase tracking-wider text-[#9299A6]">
+          Estado da reparação: <span className="text-white normal-case tracking-normal font-medium" data-testid={`admin-stage-label-${q.id}`}>{stageLabel(q.stage)}</span>
+        </p>
+        <div className="flex items-center gap-3">
+          {last && <span className="text-xs text-[#9299A6]">Alterado {fmtDate(last.at)}</span>}
+          {q.stage && (
+            <button type="button" disabled={busy} onClick={() => onUpdate(q, { stage: "none" })} className="text-xs text-[#9299A6] hover:text-[#FF1744] underline-offset-2 hover:underline" data-testid={`admin-stage-clear-${q.id}`}>
+              Limpar
+            </button>
+          )}
+        </div>
+      </div>
+      <ol className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
+        {STAGES.map((st, i) => {
+          const done = current >= 0 && i < current;
+          const active = i === current;
+          return (
+            <li key={st.key}>
+              <button
+                type="button"
+                disabled={busy || active}
+                onClick={() => onUpdate(q, { stage: st.key })}
+                aria-current={active ? "step" : undefined}
+                className={`w-full h-full flex items-center gap-2 text-left text-xs px-2.5 py-2 rounded-sm border transition-colors ${
+                  active
+                    ? "border-[#FF1744] bg-[#FF1744] text-white font-semibold"
+                    : done
+                    ? "border-[#FF1744]/40 bg-[#FF1744]/10 text-white hover:border-[#FF1744]"
+                    : "border-[rgba(146,153,166,0.2)] text-[#9299A6] hover:text-white hover:border-[rgba(146,153,166,0.5)]"
+                }`}
+                data-testid={`admin-stage-${q.id}-${st.key}`}
+              >
+                <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${active ? "bg-white text-[#FF1744]" : done ? "bg-[#FF1744] text-white" : "border border-current"}`}>
+                  {i + 1}
+                </span>
+                {st.label}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 export function QuoteCard({ q, onUpdate, onPhoto, busy }) {
   const priceBadge = q.quoted_price != null && (
     <span className="text-xs font-semibold text-white bg-[#080A0F] border border-[rgba(146,153,166,0.25)] px-2 py-0.5 rounded-sm" data-testid={`admin-quote-price-${q.id}`}>
       {fmtPrice(q.quoted_price)}
     </span>
   );
+  const badges = (
+    <>
+      {priceBadge}
+      {q.stage && (
+        <span className="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-sm border border-[#FF1744]/40 text-white" data-testid={`admin-quote-stage-badge-${q.id}`}>
+          {stageLabel(q.stage)}
+        </span>
+      )}
+    </>
+  );
   return (
-    <CardShell item={q} kind="quote" title={q.name} subjectLabel="Orçamento" onUpdate={onUpdate} busy={busy} badges={priceBadge}>
+    <CardShell item={q} kind="quote" title={q.name} subjectLabel="Orçamento" onUpdate={onUpdate} busy={busy} badges={badges}>
       <div className="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Detail label="Serviço" value={q.service_type} />
         <Detail label="Equipamento" value={q.equipment} />
@@ -210,6 +276,7 @@ export function QuoteCard({ q, onUpdate, onPhoto, busy }) {
           ))}
         </div>
       )}
+      <StageTracker q={q} onUpdate={onUpdate} busy={busy} />
     </CardShell>
   );
 }

@@ -435,6 +435,13 @@ class RequestUpdate(BaseModel):
     notes: Optional[str] = Field(default=None, max_length=5000)
     quoted_price: Optional[float] = Field(default=None, ge=0, le=1_000_000)
     clear_price: bool = False
+    stage: Optional[str] = Field(default=None, pattern="^(received|diagnosis|waiting_parts|repairing|ready|delivered|none)$")
+
+
+REPAIR_STAGES = {
+    "received": "Recebido", "diagnosis": "Em diagnóstico", "waiting_parts": "A aguardar peças",
+    "repairing": "Em reparação", "ready": "Pronto para levantamento", "delivered": "Entregue",
+}
 
 
 ADMIN_COLLECTIONS = {"quotes": "Pedido não encontrado", "contacts": "Mensagem não encontrada"}
@@ -446,9 +453,14 @@ SEARCH_FIELDS = {
 }
 
 
-async def _list_requests(collection: str, status: Optional[str], limit: int, q: Optional[str] = None) -> dict:
+async def _list_requests(collection: str, status: Optional[str], limit: int, q: Optional[str] = None,
+                         stage: Optional[str] = None) -> dict:
     coll = db[collection]
     query = {"status": "answered"} if status == "answered" else ({"status": {"$ne": "answered"}} if status == "new" else {})
+    if stage == "none":
+        query = {**query, "stage": {"$in": [None, ""]}}
+    elif stage:
+        query = {**query, "stage": stage}
     term = (q or "").strip()
     if term:
         rx = {"$regex": re.escape(term), "$options": "i"}
@@ -458,6 +470,9 @@ async def _list_requests(collection: str, status: Optional[str], limit: int, q: 
         item["status"] = item.get("status") or "new"
         item.setdefault("notes", "")
         item.setdefault("answered_at", None)
+        if collection == "quotes":
+            item.setdefault("stage", None)
+            item.setdefault("stage_history", [])
     total = await coll.count_documents({})
     answered = await coll.count_documents({"status": "answered"})
     return {"items": items, "counts": {"all": total, "answered": answered, "new": total - answered},
@@ -471,6 +486,11 @@ async def _update_request(collection: str, item_id: str, payload: RequestUpdate)
         changes["answered_at"] = datetime.now(timezone.utc).isoformat() if payload.status == "answered" else None
     if payload.notes is not None:
         changes["notes"] = payload.notes.strip()
+    push = None
+    if collection == "quotes" and payload.stage is not None:
+        stage = None if payload.stage == "none" else payload.stage
+        changes["stage"] = stage
+        push = {"stage_history": {"stage": stage, "at": datetime.now(timezone.utc).isoformat()}}
     if collection == "quotes":
         if payload.clear_price:
             changes["quoted_price"] = None
@@ -479,7 +499,10 @@ async def _update_request(collection: str, item_id: str, payload: RequestUpdate)
     if not changes:
         raise HTTPException(status_code=400, detail="Nada para atualizar")
     changes["updated_at"] = datetime.now(timezone.utc).isoformat()
-    res = await db[collection].update_one({"id": item_id}, {"$set": changes})
+    update = {"$set": changes}
+    if push:
+        update["$push"] = push
+    res = await db[collection].update_one({"id": item_id}, update)
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail=ADMIN_COLLECTIONS[collection])
     return await db[collection].find_one({"id": item_id}, {"_id": 0})
@@ -487,8 +510,9 @@ async def _update_request(collection: str, item_id: str, payload: RequestUpdate)
 
 @admin_router.get("/quotes")
 async def list_quotes(status: Optional[str] = Query(None, pattern="^(new|answered)$"),
-                      limit: int = Query(200, ge=1, le=500), q: Optional[str] = Query(None, max_length=100)):
-    return await _list_requests("quotes", status, limit, q)
+                      limit: int = Query(200, ge=1, le=500), q: Optional[str] = Query(None, max_length=100),
+                      stage: Optional[str] = Query(None, pattern="^(received|diagnosis|waiting_parts|repairing|ready|delivered|none)$")):
+    return await _list_requests("quotes", status, limit, q, stage)
 
 
 @admin_router.patch("/quotes/{quote_id}")
@@ -583,7 +607,7 @@ async def export_quotes():
     ws.title = "Pedidos de orçamento"
     headers = [("Referência", 12), ("Recebido em", 17), ("Estado", 13), ("Respondido em", 17), ("Nome", 24),
                ("Email", 28), ("Telefone", 16), ("Serviço", 24), ("Equipamento", 18), ("Marca e modelo", 20),
-               ("Descrição", 50), ("Fotografias", 11), ("Valor orçamentado (€)", 18), ("Notas internas", 45)]
+               ("Descrição", 50), ("Fotografias", 11), ("Valor orçamentado (€)", 18), ("Estado da reparação", 24), ("Notas internas", 45)]
     ws.append([h for h, _ in headers])
     for i, (_, width) in enumerate(headers, start=1):
         ws.column_dimensions[get_column_letter(i)].width = width
@@ -597,12 +621,13 @@ async def export_quotes():
             "Respondido" if q.get("status") == "answered" else "Por responder",
             _excel_date(q.get("answered_at")), q.get("name", ""), q.get("email", ""), q.get("phone", ""),
             q.get("service_type", ""), q.get("equipment", ""), q.get("brand_model", ""), q.get("description", ""),
-            len(q.get("photos") or []), q.get("quoted_price"), q.get("notes", ""),
+            len(q.get("photos") or []), q.get("quoted_price"), REPAIR_STAGES.get(q.get("stage") or "", ""),
+            q.get("notes", ""),
         ])
     for row in ws.iter_rows(min_row=2):
         row[1].number_format = row[3].number_format = "dd/mm/yyyy hh:mm"
         row[12].number_format = '#,##0.00 "€"'
-        for c in (row[10], row[13]):
+        for c in (row[10], row[14]):
             c.alignment = Alignment(wrap_text=True, vertical="top")
     ws.freeze_panes = "A2"
     ws.auto_filter.ref = ws.dimensions

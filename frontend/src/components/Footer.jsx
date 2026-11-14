@@ -1,5 +1,5 @@
-import React from "react";
-import { Link } from "react-router-dom";
+import React, { useRef } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { Mail, Phone, MapPin, Facebook, Instagram, Linkedin } from "lucide-react";
 import { Logo } from "./Logo";
 import { useI18n } from "../i18n/LanguageContext";
@@ -8,6 +8,18 @@ import { SERVICES } from "../data/services";
 export function Footer({ config }) {
   const { t, to, lang } = useI18n();
   const year = new Date().getFullYear();
+  const navigate = useNavigate();
+  const taps = useRef([]);
+
+  // Hidden access: 5 taps on the logo within 3 seconds opens the back-office.
+  const onLogoTap = () => {
+    const now = Date.now();
+    taps.current = [...taps.current.filter((ts) => now - ts < 3000), now];
+    if (taps.current.length >= 5) {
+      taps.current = [];
+      navigate("/admin");
+    }
+  };
 
   const navItems = [
     { key: "home", path: "/" },
@@ -29,7 +41,9 @@ export function Footer({ config }) {
       <div className="mx-auto max-w-7xl px-5 sm:px-8 py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
           <div className="lg:col-span-1">
-            <Logo withSlogan />
+            <div onClick={onLogoTap} className="inline-block cursor-default [-webkit-tap-highlight-color:transparent]" data-testid="footer-logo">
+              <Logo withSlogan />
+            </div>
             <p className="mt-5 text-sm text-[#9299A6] leading-relaxed max-w-xs">
               {t("footer.tagline")}
             </p>

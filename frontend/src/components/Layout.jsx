@@ -5,6 +5,7 @@ import { Header } from "./Header";
 import { Footer } from "./Footer";
 import { LanguageProvider } from "../i18n/LanguageContext";
 import { getConfig } from "../lib/api";
+import { hasAdminSession, endAdminSession } from "../lib/adminSession";
 
 function ScrollManager() {
   const { pathname, hash } = useLocation();
@@ -37,6 +38,14 @@ function AdminShortcut() {
   return null;
 }
 
+// Returning to the public site from the back-office ends the admin session.
+function AdminAutoLogout() {
+  useEffect(() => {
+    if (hasAdminSession()) endAdminSession();
+  }, []);
+  return null;
+}
+
 export function Layout() {
   const { data: config } = useQuery({ queryKey: ["config"], queryFn: getConfig });
 
@@ -44,6 +53,7 @@ export function Layout() {
     <LanguageProvider>
       <ScrollManager />
       <AdminShortcut />
+      <AdminAutoLogout />
       <div className="min-h-screen flex flex-col bg-[#080A0F]">
         <Header />
         <main className="flex-1">
