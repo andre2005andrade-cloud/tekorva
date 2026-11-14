@@ -1,0 +1,218 @@
+import React, { useEffect, useState } from "react";
+import { Mail, Phone, CheckCircle2, RotateCcw, StickyNote, Save, Euro } from "lucide-react";
+import { photoUrl } from "../../lib/adminApi";
+
+export const fmtDate = (iso) =>
+  iso ? new Date(iso).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" }) : "-";
+
+const fmtPrice = (v) =>
+  v == null ? "" : new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" }).format(v);
+
+const ref = (id) => id.slice(0, 8).toUpperCase();
+
+function Detail({ label, value }) {
+  if (!value) return null;
+  return (
+    <div>
+      <p className="text-[11px] uppercase tracking-wider text-[#9299A6]">{label}</p>
+      <p className="text-sm text-white mt-0.5">{value}</p>
+    </div>
+  );
+}
+
+// Private notes (+ quoted price for quotes). Saves only what changed.
+function NotesEditor({ item, withPrice, onSave, busy }) {
+  const [notes, setNotes] = useState(item.notes || "");
+  const [price, setPrice] = useState(item.quoted_price ?? "");
+  useEffect(() => {
+    setNotes(item.notes || "");
+    setPrice(item.quoted_price ?? "");
+  }, [item.notes, item.quoted_price]);
+
+  const priceChanged = withPrice && String(price) !== String(item.quoted_price ?? "");
+  const dirty = notes !== (item.notes || "") || priceChanged;
+  const priceInvalid = withPrice && price !== "" && (isNaN(Number(price)) || Number(price) < 0);
+
+  const save = () => {
+    const changes = { notes };
+    if (priceChanged) {
+      if (price === "") changes.clear_price = true;
+      else changes.quoted_price = Number(price);
+    }
+    onSave(item, changes);
+  };
+
+  return (
+    <div className="mt-5 bg-[#080A0F] border border-[rgba(146,153,166,0.15)] rounded-sm p-4" data-testid={`admin-notes-${item.id}`}>
+      <p className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-[#9299A6]">
+        <StickyNote size={13} className="text-[#FF1744]" /> Notas internas (só visíveis no painel)
+      </p>
+      <div className={`mt-3 grid gap-3 ${withPrice ? "md:grid-cols-[1fr_180px]" : ""}`}>
+        <textarea
+          rows={2}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Ex.: liguei ao cliente, aguarda peça..."
+          className="w-full bg-[#11151D] border border-[rgba(146,153,166,0.25)] rounded-sm px-3 py-2 text-sm text-white placeholder-[#5c6470] focus:outline-none focus:border-[#FF1744]"
+          data-testid={`admin-notes-input-${item.id}`}
+        />
+        {withPrice && (
+          <div>
+            <label className="relative block">
+              <Euro size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9299A6]" />
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                placeholder="Valor orçamentado"
+                aria-label="Valor orçamentado"
+                className="w-full bg-[#11151D] border border-[rgba(146,153,166,0.25)] rounded-sm pl-8 pr-3 py-2 text-sm text-white placeholder-[#5c6470] focus:outline-none focus:border-[#FF1744]"
+                data-testid={`admin-price-input-${item.id}`}
+              />
+            </label>
+            {priceInvalid && <p className="mt-1 text-xs text-[#FF1744]">Valor inválido</p>}
+          </div>
+        )}
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <span className="text-xs text-[#9299A6]">
+          {item.updated_at ? `Atualizado ${fmtDate(item.updated_at)}` : ""}
+        </span>
+        <button
+          type="button"
+          onClick={save}
+          disabled={!dirty || busy || priceInvalid}
+          className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded-sm border border-[rgba(146,153,166,0.3)] text-white hover:border-[#FF1744] hover:text-[#FF1744] transition-colors disabled:opacity-40 disabled:pointer-events-none"
+          data-testid={`admin-notes-save-${item.id}`}
+        >
+          <Save size={14} /> Guardar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CardShell({ item, kind, title, subjectLabel, onUpdate, busy, children, badges }) {
+  const answered = item.status === "answered";
+  const subject = encodeURIComponent(`TEKORVA — ${subjectLabel} #${ref(item.id)}`);
+  return (
+    <article
+      data-testid={`admin-${kind}-${item.id}`}
+      className={`bg-[#11151D] border rounded-sm p-6 transition-colors ${
+        answered ? "border-[rgba(146,153,166,0.12)]" : "border-[rgba(146,153,166,0.2)] border-l-2 border-l-[#FF1744]"
+      }`}
+    >
+      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-3 flex-wrap">
+            <h2 className="font-head text-lg font-semibold text-white">{title}</h2>
+            <span
+              className={`text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-sm ${
+                answered ? "bg-[#9299A6]/15 text-[#9299A6]" : "bg-[#FF1744]/15 text-[#FF1744]"
+              }`}
+              data-testid={`admin-${kind}-status-${item.id}`}
+            >
+              {answered ? "Respondido" : "Novo"}
+            </span>
+            {badges}
+            <span className="text-xs text-[#9299A6]">#{ref(item.id)}</span>
+          </div>
+          <p className="text-xs text-[#9299A6] mt-1">
+            Recebido {fmtDate(item.created_at)}
+            {answered && ` · Respondido ${fmtDate(item.answered_at)}`}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <a
+            href={`mailto:${item.email}?subject=${subject}`}
+            className="inline-flex items-center gap-2 border border-[rgba(146,153,166,0.3)] text-white text-sm px-4 py-2 rounded-sm hover:border-[#FF1744] hover:text-[#FF1744] transition-colors"
+            data-testid={`admin-${kind}-reply-${item.id}`}
+          >
+            <Mail size={15} /> Responder
+          </a>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onUpdate(item, { status: answered ? "new" : "answered" })}
+            className={`inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded-sm transition-colors disabled:opacity-60 ${
+              answered ? "border border-[rgba(146,153,166,0.3)] text-[#9299A6] hover:text-white" : "bg-[#FF1744] text-white hover:bg-[#D50032]"
+            }`}
+            data-testid={`admin-${kind}-toggle-${item.id}`}
+          >
+            {answered ? <RotateCcw size={15} /> : <CheckCircle2 size={15} />}
+            {answered ? "Reabrir" : "Marcar respondido"}
+          </button>
+        </div>
+      </div>
+      {children}
+      <NotesEditor item={item} withPrice={kind === "quote"} onSave={onUpdate} busy={busy} />
+    </article>
+  );
+}
+
+function ContactLinks({ item }) {
+  return (
+    <div>
+      <p className="text-[11px] uppercase tracking-wider text-[#9299A6]">Contacto</p>
+      <a href={`mailto:${item.email}`} className="block text-sm text-white hover:text-[#FF1744] mt-0.5 break-all">{item.email}</a>
+      {item.phone && (
+        <a href={`tel:${item.phone.replace(/\s/g, "")}`} className="inline-flex items-center gap-1 text-sm text-[#9299A6] hover:text-white">
+          <Phone size={12} /> {item.phone}
+        </a>
+      )}
+    </div>
+  );
+}
+
+export function QuoteCard({ q, onUpdate, onPhoto, busy }) {
+  const priceBadge = q.quoted_price != null && (
+    <span className="text-xs font-semibold text-white bg-[#080A0F] border border-[rgba(146,153,166,0.25)] px-2 py-0.5 rounded-sm" data-testid={`admin-quote-price-${q.id}`}>
+      {fmtPrice(q.quoted_price)}
+    </span>
+  );
+  return (
+    <CardShell item={q} kind="quote" title={q.name} subjectLabel="Orçamento" onUpdate={onUpdate} busy={busy} badges={priceBadge}>
+      <div className="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Detail label="Serviço" value={q.service_type} />
+        <Detail label="Equipamento" value={q.equipment} />
+        <Detail label="Marca e modelo" value={q.brand_model} />
+        <ContactLinks item={q} />
+      </div>
+      <p className="mt-5 text-sm text-[#C9CDD4] leading-relaxed whitespace-pre-wrap border-t border-[rgba(146,153,166,0.12)] pt-4">
+        {q.description}
+      </p>
+      {q.photos?.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-3" data-testid={`admin-quote-photos-${q.id}`}>
+          {q.photos.map((p, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => onPhoto(q, i)}
+              className="relative h-20 w-20 overflow-hidden rounded-sm border border-[rgba(146,153,166,0.2)] hover:border-[#FF1744] transition-colors"
+              aria-label={`Ver fotografia ${p.filename}`}
+              data-testid={`admin-quote-photo-${q.id}-${i}`}
+            >
+              <img src={photoUrl(q.id, i)} alt={p.filename} loading="lazy" className="h-full w-full object-cover" />
+            </button>
+          ))}
+        </div>
+      )}
+    </CardShell>
+  );
+}
+
+export function ContactCard({ c, onUpdate, busy }) {
+  return (
+    <CardShell item={c} kind="contact" title={c.name} subjectLabel="Contacto" onUpdate={onUpdate} busy={busy}>
+      <div className="mt-5">
+        <ContactLinks item={c} />
+      </div>
+      <p className="mt-5 text-sm text-[#C9CDD4] leading-relaxed whitespace-pre-wrap border-t border-[rgba(146,153,166,0.12)] pt-4">
+        {c.message}
+      </p>
+    </CardShell>
+  );
+}

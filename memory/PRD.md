@@ -27,9 +27,11 @@ OWNER_EMAIL (recipient — currently delivered@resend.dev TEST address), CONTACT
 - Official TEKORVA logo (2026-11-14): TK mark + wordmark extracted from user file to /public/brand/*.png (transparent), used in header/footer/admin with animated red squares; emails use a text wordmark with red "O" (no external images)
 - Client IP now read from X-Forwarded-For for login lockout and form rate limit
 
+- Admin panel v2 (2026-11-14): sections "Pedidos de orçamento" / "Mensagens de contacto" (with unanswered badges); both support answered marking; private notes on both + quoted price (EUR) on quotes. API: GET/PATCH /api/admin/contacts, PATCH accepts {status?, notes?, quoted_price?, clear_price?}
+
 ## Backlog
 - P0: set real OWNER_EMAIL and contact data; favicon from TK mark
-- P1: contact messages in admin panel; prerendering for SEO crawlers (SPA); sitemap.xml
+- P1: prerendering for SEO crawlers (SPA); sitemap.xml
 - P2: Google Maps embed, FAQ section, project gallery
 
 - Rebrand (2026-11-14): company renamed TEKNOVA -> TEKORVA across site, SEO/OG, emails (sender name, templates), placeholder email geral@tekorva.pt

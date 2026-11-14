@@ -229,6 +229,7 @@ INDEXES: dict[str, list[IndexModel]] = {
     "contacts": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("created_at", DESCENDING)], name="created_desc"),
+        IndexModel([("status", ASCENDING), ("created_at", DESCENDING)], name="status_created"),
     ],
 }
 
@@ -426,33 +427,70 @@ auth_router, get_current_admin, seed_admin = build_auth(db)
 admin_router = APIRouter(prefix="/api/admin", dependencies=[Depends(get_current_admin)])
 
 
-class QuoteStatusUpdate(BaseModel):
-    status: str = Field(pattern="^(new|answered)$")
+class RequestUpdate(BaseModel):
+    status: Optional[str] = Field(default=None, pattern="^(new|answered)$")
+    notes: Optional[str] = Field(default=None, max_length=5000)
+    quoted_price: Optional[float] = Field(default=None, ge=0, le=1_000_000)
+    clear_price: bool = False
+
+
+ADMIN_COLLECTIONS = {"quotes": "Pedido não encontrado", "contacts": "Mensagem não encontrada"}
+
+
+async def _list_requests(collection: str, status: Optional[str], limit: int) -> dict:
+    coll = db[collection]
+    query = {"status": "answered"} if status == "answered" else ({"status": {"$ne": "answered"}} if status == "new" else {})
+    items = await coll.find(query, {"_id": 0}).sort("created_at", -1).limit(limit).to_list(limit)
+    for item in items:
+        item["status"] = item.get("status") or "new"
+        item.setdefault("notes", "")
+        item.setdefault("answered_at", None)
+    total = await coll.count_documents({})
+    answered = await coll.count_documents({"status": "answered"})
+    return {"items": items, "counts": {"all": total, "answered": answered, "new": total - answered}}
+
+
+async def _update_request(collection: str, item_id: str, payload: RequestUpdate) -> dict:
+    changes: dict = {}
+    if payload.status is not None:
+        changes["status"] = payload.status
+        changes["answered_at"] = datetime.now(timezone.utc).isoformat() if payload.status == "answered" else None
+    if payload.notes is not None:
+        changes["notes"] = payload.notes.strip()
+    if collection == "quotes":
+        if payload.clear_price:
+            changes["quoted_price"] = None
+        elif payload.quoted_price is not None:
+            changes["quoted_price"] = round(payload.quoted_price, 2)
+    if not changes:
+        raise HTTPException(status_code=400, detail="Nada para atualizar")
+    changes["updated_at"] = datetime.now(timezone.utc).isoformat()
+    res = await db[collection].update_one({"id": item_id}, {"$set": changes})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail=ADMIN_COLLECTIONS[collection])
+    return await db[collection].find_one({"id": item_id}, {"_id": 0})
 
 
 @admin_router.get("/quotes")
 async def list_quotes(status: Optional[str] = Query(None, pattern="^(new|answered)$"),
                       limit: int = Query(200, ge=1, le=500)):
-    query = {"status": status} if status == "answered" else ({"status": {"$ne": "answered"}} if status == "new" else {})
-    items = await db.quotes.find(query, {"_id": 0}).sort("created_at", -1).limit(limit).to_list(limit)
-    for q in items:
-        q["status"] = q.get("status") or "new"
-    counts = {
-        "all": await db.quotes.count_documents({}),
-        "answered": await db.quotes.count_documents({"status": "answered"}),
-    }
-    counts["new"] = counts["all"] - counts["answered"]
-    return {"items": items, "counts": counts}
+    return await _list_requests("quotes", status, limit)
 
 
 @admin_router.patch("/quotes/{quote_id}")
-async def update_quote_status(quote_id: str, payload: QuoteStatusUpdate):
-    answered_at = datetime.now(timezone.utc).isoformat() if payload.status == "answered" else None
-    res = await db.quotes.update_one({"id": quote_id},
-                                     {"$set": {"status": payload.status, "answered_at": answered_at}})
-    if res.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Pedido não encontrado")
-    return await db.quotes.find_one({"id": quote_id}, {"_id": 0})
+async def update_quote(quote_id: str, payload: RequestUpdate):
+    return await _update_request("quotes", quote_id, payload)
+
+
+@admin_router.get("/contacts")
+async def list_contacts(status: Optional[str] = Query(None, pattern="^(new|answered)$"),
+                        limit: int = Query(200, ge=1, le=500)):
+    return await _list_requests("contacts", status, limit)
+
+
+@admin_router.patch("/contacts/{contact_id}")
+async def update_contact(contact_id: str, payload: RequestUpdate):
+    return await _update_request("contacts", contact_id, payload)
 
 
 @admin_router.get("/quotes/{quote_id}/photos/{index}")
