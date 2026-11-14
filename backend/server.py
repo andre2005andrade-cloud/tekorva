@@ -7,7 +7,7 @@ import ipaddress
 import logging
 from contextlib import suppress
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 from html import escape
 from html.parser import HTMLParser
@@ -520,11 +520,12 @@ async def admin_summary():
     }
 
 
-async def _month_stats() -> dict:
-    """Current calendar month (Europe/Lisbon): requests, answered rate, total quoted."""
-    now = datetime.now(LISBON)
-    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    since = {"created_at": {"$gte": start.astimezone(timezone.utc).isoformat()}}
+async def _range_stats(start: datetime, end: Optional[datetime]) -> dict:
+    """Quotes/contacts stats for created_at in [start, end) (end=None means open)."""
+    rng = {"$gte": start.astimezone(timezone.utc).isoformat()}
+    if end is not None:
+        rng["$lt"] = end.astimezone(timezone.utc).isoformat()
+    since = {"created_at": rng}
     agg = await db.quotes.aggregate([
         {"$match": since},
         {"$group": {
@@ -541,7 +542,7 @@ async def _month_stats() -> dict:
     all_total = q["total"] + contacts_total
     all_answered = q["answered"] + contacts_answered
     return {
-        "label": now.strftime("%Y-%m"),
+        "label": start.strftime("%Y-%m"),
         "quotes": q["total"],
         "contacts": contacts_total,
         "answered": all_answered,
@@ -549,6 +550,16 @@ async def _month_stats() -> dict:
         "quoted_total": round(q["quoted_total"], 2),
         "quoted_count": q["quoted_count"],
     }
+
+
+async def _month_stats() -> dict:
+    """Current calendar month (Europe/Lisbon) plus the previous month for comparison."""
+    now = datetime.now(LISBON)
+    start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    prev_start = (start - timedelta(days=1)).replace(day=1)
+    current = await _range_stats(start, None)
+    current["previous"] = await _range_stats(prev_start, start)
+    return current
 
 
 def _excel_date(iso: Optional[str]):

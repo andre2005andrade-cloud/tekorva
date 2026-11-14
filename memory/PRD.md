@@ -39,6 +39,8 @@ OWNER_EMAIL (recipient — currently delivered@resend.dev TEST address), CONTACT
 
 - Monthly summary + sync (2026-11-14): /api/admin/summary now returns `month` (Europe/Lisbon calendar month: quotes, contacts, answered, answered_rate %, quoted_total €, quoted_count); MonthSummary card in panel; "Sincronizar" button reloads list + summary + alerts with "Sincronizado às HH:MM:SS"
 
+- Month comparison (2026-11-14): summary.month.previous (previous Lisbon calendar month); each stat shows delta (count, p.p., €) with green/red/neutral badge and "vs. <mês>: valor"
+
 ## Backlog
 - P0: set real OWNER_EMAIL and contact data
 - P1: prerendering for SEO crawlers (SPA); sitemap.xml
