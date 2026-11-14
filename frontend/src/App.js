@@ -11,6 +11,7 @@ import Orcamento from "@/pages/Orcamento";
 import Legal from "@/pages/Legal";
 import AdminLogin from "@/pages/admin/AdminLogin";
 import AdminPanel from "@/pages/admin/AdminPanel";
+import PrintRequest from "@/pages/admin/PrintRequest";
 
 function preferredLang() {
   try {
@@ -41,6 +42,7 @@ function App() {
           <Route path="/" element={<Navigate to={`/${preferredLang()}`} replace />} />
           <Route path="/admin" element={<AdminPanel />} />
           <Route path="/admin/login" element={<AdminLogin />} />
+          <Route path="/admin/imprimir/:kind/:id" element={<PrintRequest />} />
           <Route path="/:lang" element={<LangGuard><Layout /></LangGuard>}>
             <Route index element={<Home />} />
             <Route path="servicos" element={<Servicos />} />

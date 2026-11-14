@@ -27,3 +27,4 @@ export const updateRequest = (kind, id, changes) => admin.patch(`/admin/${kind}/
 export const photoUrl = (id, index) => `${API}/admin/quotes/${id}/photos/${index}`;
 export const getSummary = () => admin.get("/admin/summary").then((r) => r.data);
 export const quotesExportUrl = `${API}/admin/quotes/export.xlsx`;
+export const getRequest = (kind, id) => admin.get(`/admin/${kind}/${id}`).then((r) => r.data);

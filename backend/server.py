@@ -624,6 +624,23 @@ async def get_quote_photo(quote_id: str, index: int):
                     headers={"Cache-Control": "private, max-age=3600"})
 
 
+
+@admin_router.get("/quotes/{quote_id}")
+async def get_quote(quote_id: str):
+    doc = await db.quotes.find_one({"id": quote_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Pedido não encontrado")
+    return doc
+
+
+@admin_router.get("/contacts/{contact_id}")
+async def get_contact(contact_id: str):
+    doc = await db.contacts.find_one({"id": contact_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Mensagem não encontrada")
+    return doc
+
+
 app.include_router(api_router)
 app.include_router(auth_router)
 app.include_router(admin_router)

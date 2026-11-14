@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Mail, Phone, CheckCircle2, RotateCcw, StickyNote, Save, Euro } from "lucide-react";
+import { Mail, Phone, CheckCircle2, RotateCcw, StickyNote, Save, Euro, Printer } from "lucide-react";
 import { photoUrl } from "../../lib/adminApi";
 
 export const fmtDate = (iso) =>
@@ -125,7 +125,17 @@ function CardShell({ item, kind, title, subjectLabel, onUpdate, busy, children, 
             {answered && ` · Respondido ${fmtDate(item.answered_at)}`}
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <a
+            href={`/admin/imprimir/${kind}s/${item.id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Imprimir ou guardar em PDF"
+            className="inline-flex items-center gap-2 border border-[rgba(146,153,166,0.3)] text-white text-sm px-4 py-2 rounded-sm hover:border-[#FF1744] hover:text-[#FF1744] transition-colors"
+            data-testid={`admin-${kind}-print-${item.id}`}
+          >
+            <Printer size={15} /> Imprimir
+          </a>
           <a
             href={`mailto:${item.email}?subject=${subject}`}
             className="inline-flex items-center gap-2 border border-[rgba(146,153,166,0.3)] text-white text-sm px-4 py-2 rounded-sm hover:border-[#FF1744] hover:text-[#FF1744] transition-colors"

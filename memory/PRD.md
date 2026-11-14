@@ -41,6 +41,8 @@ OWNER_EMAIL (recipient — currently delivered@resend.dev TEST address), CONTACT
 
 - Month comparison (2026-11-14): summary.month.previous (previous Lisbon calendar month); each stat shows delta (count, p.p., €) with green/red/neutral badge and "vs. <mês>: valor"
 
+- Individual print (2026-11-14): "Imprimir" button on every quote/contact card opens /admin/imprimir/{quotes|contacts}/{id} — A4 printable document (dark brand header with logo, ref, status, client, request, photos, quoted price, optional internal notes, signature lines for quotes, footer with config contacts); "Imprimir / Guardar PDF". API: GET /api/admin/quotes/{id}, GET /api/admin/contacts/{id}
+
 ## Backlog
 - P0: set real OWNER_EMAIL and contact data
 - P1: prerendering for SEO crawlers (SPA); sitemap.xml
