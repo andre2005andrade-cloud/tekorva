@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
@@ -21,12 +21,29 @@ function ScrollManager() {
   return null;
 }
 
+// Hidden shortcut: Shift+F10 opens the private back-office.
+function AdminShortcut() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.shiftKey && e.key === "F10") {
+        e.preventDefault();
+        navigate("/admin");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate]);
+  return null;
+}
+
 export function Layout() {
   const { data: config } = useQuery({ queryKey: ["config"], queryFn: getConfig });
 
   return (
     <LanguageProvider>
       <ScrollManager />
+      <AdminShortcut />
       <div className="min-h-screen flex flex-col bg-[#080A0F]">
         <Header />
         <main className="flex-1">
