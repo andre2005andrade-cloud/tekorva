@@ -1,17 +1,26 @@
 import asyncio
+import time
+import uuid
+import os
+import re
+import ipaddress
+import logging
 from contextlib import suppress
-from fastapi import FastAPI, APIRouter, Query
+from pathlib import Path
+from datetime import datetime, timezone
+from typing import List, Optional
+from html import escape
+from html.parser import HTMLParser
+from urllib.parse import urlparse
+
+import base64
+import httpx
+from fastapi import FastAPI, APIRouter, Query, Request, HTTPException, Form, UploadFile, File
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo import ASCENDING, DESCENDING, IndexModel
-import os
-import logging
-from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
-import uuid
-from datetime import datetime, timezone
+from pydantic import BaseModel, Field, ConfigDict, EmailStr
 
 
 ROOT_DIR = Path(__file__).parent
@@ -22,71 +31,310 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# One entry per collection: every field a route filters, sorts or dedupes on. Add the index in the same edit as the query.
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Email (Emergent managed Resend) — see RESEND playbook
+# ---------------------------------------------------------------------------
+EMAIL_BASE_URL = "https://integrations.emergentagent.com"
+EMAIL_KEY = os.environ["EMERGENT_EMAIL_KEY"]
+EMAIL_FROM_NAME = os.environ["EMAIL_FROM_NAME"]
+OWNER_EMAIL = os.environ["OWNER_EMAIL"]  # server-side recipient, never from caller
+
+_SHORTENERS = ("bit.ly", "tinyurl.com", "t.co", "is.gd", "cutt.ly", "goo.gl", "rebrand.ly")
+_CRED_ASK = ("reply with your password", "reply with the code", "send your password", "cvv",
+             "send us your password", "enter your password below", "confirm your card number",
+             "your full card number", "seed phrase", "recovery phrase", "verify your card",
+             "social security number", "confirm your bank details")
+_HOSTISH = re.compile(r"\b(?:https?://)?((?:[a-z0-9-]+\.)+[a-z]{2,})", re.I)
+
+
+def _host_ok(host: str) -> bool:
+    if not host or "xn--" in host:
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        pass
+    return not any(host == s or host.endswith("." + s) for s in _SHORTENERS)
+
+
+def _same_site(shown: str, real: str) -> bool:
+    return shown == real or real.endswith("." + shown) or shown.endswith("." + real)
+
+
+class _EmailScan(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tags, self.urls, self.anchors = set(), [], []
+        self._href, self._text = None, []
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.add(tag.lower())
+        self.urls += [v for k, v in attrs if k.lower() in ("href", "src") and v]
+        if tag.lower() == "a":
+            self._href = dict((k.lower(), v) for k, v in attrs).get("href")
+            self._text = []
+
+    def handle_data(self, data):
+        if self._href is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "a" and self._href is not None:
+            self.anchors.append((self._href, "".join(self._text)))
+            self._href, self._text = None, []
+
+
+def _assert_safe_email(subject: str, html: str) -> None:
+    scan = _EmailScan(); scan.feed(html)
+    if scan.tags & {"form", "input", "textarea", "select"}:
+        raise ValueError("No forms or input fields in email (G2)")
+    body = f"{subject}\n{html}".lower()
+    for p in _CRED_ASK:
+        if p in body:
+            raise ValueError(f"Email asks the recipient for credentials: {p!r} (G2)")
+    for url in scan.urls:
+        low = url.strip().lower()
+        if low.startswith(("mailto:", "tel:", "cid:", "#")):
+            continue
+        if not low.startswith("https://"):
+            raise ValueError(f"Email links/assets must be absolute https: {url!r} (G3)")
+        host = urlparse(low).hostname or ""
+        if not _host_ok(host) or urlparse(low).username is not None:
+            raise ValueError(f"Shortened, numeric-host or credential-bearing URL: {url!r} (G3)")
+    for href, text in scan.anchors:
+        real = urlparse(href.strip().lower()).hostname or ""
+        if not real:
+            continue
+        for m in _HOSTISH.finditer(text):
+            if not _same_site(m.group(1).lower(), real):
+                raise ValueError(f"Anchor text {m.group(1)!r} != real link host {real!r} (G3)")
+
+
+async def send_email(*, to: str, subject: str, html: str, reply_to: Optional[str] = None,
+                     attachments: Optional[list] = None) -> Optional[str]:
+    _assert_safe_email(subject, html)
+    payload = {"to": [to], "subject": subject, "html": html, "from_name": EMAIL_FROM_NAME}
+    if attachments:
+        payload["attachments"] = attachments
+    if reply_to:
+        payload["contact_email"] = reply_to
+    try:
+        async with httpx.AsyncClient(timeout=30) as http_client:
+            resp = await http_client.post(
+                f"{EMAIL_BASE_URL}/api/v1/email/send",
+                headers={"X-Email-Key": EMAIL_KEY},
+                json=payload,
+            )
+        resp.raise_for_status()
+        return resp.json().get("id")
+    except httpx.HTTPStatusError as e:
+        try:
+            code = e.response.json().get("code", "")
+        except ValueError:
+            code = ""
+        if code in ("insufficient_credits", "integration_disabled", "daily_limit_reached"):
+            logger.warning(f"Email paused: {code} ({e.response.status_code})")
+            raise HTTPException(status_code=503, detail="Email temporariamente indisponível")
+        logger.error(f"Email send failed: {e.response.status_code} {e.response.text}")
+        raise HTTPException(status_code=502, detail="Falha ao enviar email")
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Email send error: {str(e)}")
+        raise HTTPException(status_code=500, detail="Falha ao enviar email")
+
+
+# ---------------------------------------------------------------------------
+# Indexes
+# ---------------------------------------------------------------------------
 INDEXES: dict[str, list[IndexModel]] = {
-    "status_checks": [
+    "quotes": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
-        IndexModel([("timestamp", DESCENDING)], name="timestamp_desc"),
+        IndexModel([("created_at", DESCENDING)], name="created_desc"),
+    ],
+    "contacts": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("created_at", DESCENDING)], name="created_desc"),
     ],
 }
 
 
 async def ensure_indexes() -> None:
     for collection, models in INDEXES.items():
-        for model in models:  # one at a time so a bad spec skips only itself
+        for model in models:
             try:
                 await db[collection].create_indexes([model])
-            except Exception as exc:  # never block boot on an index; the log line names what to fix
-                logging.getLogger(__name__).error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
+            except Exception as exc:
+                logger.error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
 
-# Create the main app without a prefix
+
 app = FastAPI()
-
-# Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# simple in-memory rate limiter {ip: [timestamps]}
+_RATE: dict[str, list[float]] = {}
+_RATE_WINDOW = 60.0
+_RATE_MAX = 5
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
+
+def _rate_limit(ip: str) -> None:
+    now = time.time()
+    hits = [t for t in _RATE.get(ip, []) if now - t < _RATE_WINDOW]
+    if len(hits) >= _RATE_MAX:
+        raise HTTPException(status_code=429, detail="Demasiados pedidos. Tente novamente mais tarde.")
+    hits.append(now)
+    _RATE[ip] = hits
+
+
+# ---------------------------------------------------------------------------
+# Models
+# ---------------------------------------------------------------------------
+class ContactMessage(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    name: str
+    email: EmailStr
+    phone: Optional[str] = ""
+    message: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
 
-# Add your routes to the router instead of directly to app
+class ContactCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    phone: Optional[str] = Field(default="", max_length=40)
+    message: str = Field(min_length=5, max_length=4000)
+    website: Optional[str] = ""  # honeypot
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "TEKNOVA API"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks(limit: int = Query(20, ge=1, le=100)):
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+@api_router.get("/config")
+async def get_config():
+    return {
+        "email": os.environ.get("CONTACT_EMAIL", ""),
+        "phone": os.environ.get("CONTACT_PHONE", ""),
+        "whatsapp": os.environ.get("CONTACT_WHATSAPP", ""),
+        "location": os.environ.get("CONTACT_LOCATION", ""),
+        "hours": {
+            "pt": os.environ.get("CONTACT_HOURS_PT", ""),
+            "en": os.environ.get("CONTACT_HOURS_EN", ""),
+        },
+        "socials": {
+            "facebook": os.environ.get("SOCIAL_FACEBOOK", ""),
+            "instagram": os.environ.get("SOCIAL_INSTAGRAM", ""),
+            "linkedin": os.environ.get("SOCIAL_LINKEDIN", ""),
+        },
+    }
 
-# Include the router in the main app
+
+@api_router.post("/contact")
+async def create_contact(payload: ContactCreate, request: Request):
+    _rate_limit(request.client.host if request.client else "unknown")
+    if payload.website:  # honeypot filled => bot
+        return {"status": "success"}
+
+    doc = ContactMessage(**payload.model_dump(exclude={"website"}))
+    stored = doc.model_dump()
+    stored["created_at"] = stored["created_at"].isoformat()
+    await db.contacts.insert_one(stored)
+
+    html = (
+        f'<table role="presentation" width="100%"><tr><td style="padding:24px;font-family:Arial,sans-serif;color:#111">'
+        f'<h2 style="color:#FF1744;margin:0 0 12px">Nova mensagem de contacto — TEKNOVA</h2>'
+        f'<p><strong>Nome:</strong> {escape(doc.name)}</p>'
+        f'<p><strong>Email:</strong> {escape(doc.email)}</p>'
+        f'<p><strong>Telefone:</strong> {escape(doc.phone or "-")}</p>'
+        f'<p><strong>Mensagem:</strong></p><p style="white-space:pre-wrap">{escape(doc.message)}</p>'
+        f'<p style="font-size:12px;color:#888;margin-top:24px">Enviado através do site {escape(EMAIL_FROM_NAME)}.</p>'
+        f'</td></tr></table>'
+    )
+    await send_email(to=OWNER_EMAIL, subject=f"[TEKNOVA] Novo contacto de {doc.name}",
+                     html=html, reply_to=doc.email)
+    return {"status": "success", "id": doc.id}
+
+
+@api_router.post("/quote")
+async def create_quote(
+    request: Request,
+    name: str = Form(...),
+    email: EmailStr = Form(...),
+    phone: str = Form(""),
+    service_type: str = Form(...),
+    equipment: str = Form(""),
+    brand_model: str = Form(""),
+    description: str = Form(...),
+    accept_privacy: bool = Form(...),
+    website: str = Form(""),  # honeypot
+    photos: List[UploadFile] = File(default=[]),
+):
+    _rate_limit(request.client.host if request.client else "unknown")
+    if website:
+        return {"status": "success"}
+    if not accept_privacy:
+        raise HTTPException(status_code=400, detail="É necessário aceitar a Política de Privacidade.")
+    if len(name.strip()) < 2 or len(description.strip()) < 5:
+        raise HTTPException(status_code=400, detail="Dados inválidos.")
+
+    # read photos (limit: 5 files, 5MB each)
+    saved_photos, attachments = [], []
+    for f in (photos or [])[:5]:
+        if not f or not f.filename:
+            continue
+        data = await f.read()
+        if len(data) > 5 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="Cada ficheiro deve ter no máximo 5MB.")
+        if not (f.content_type or "").startswith("image/"):
+            raise HTTPException(status_code=400, detail="Apenas são aceites imagens.")
+        saved_photos.append({"filename": f.filename, "content_type": f.content_type, "size": len(data)})
+        attachments.append({"filename": os.path.basename(f.filename), "content": base64.b64encode(data).decode()})
+
+    quote_id = str(uuid.uuid4())
+    doc = {
+        "id": quote_id,
+        "name": name.strip(),
+        "email": email,
+        "phone": phone.strip(),
+        "service_type": service_type,
+        "equipment": equipment.strip(),
+        "brand_model": brand_model.strip(),
+        "description": description.strip(),
+        "photos": saved_photos,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.quotes.insert_one(doc)
+
+    photos_line = (f'<p><strong>Anexos:</strong> {len(saved_photos)} fotografia(s)</p>'
+                   if saved_photos else "")
+    html = (
+        f'<table role="presentation" width="100%"><tr><td style="padding:24px;font-family:Arial,sans-serif;color:#111">'
+        f'<h2 style="color:#FF1744;margin:0 0 12px">Novo pedido de orçamento — TEKNOVA</h2>'
+        f'<p><strong>Nome:</strong> {escape(name)}</p>'
+        f'<p><strong>Email:</strong> {escape(email)}</p>'
+        f'<p><strong>Telefone:</strong> {escape(phone or "-")}</p>'
+        f'<p><strong>Tipo de serviço:</strong> {escape(service_type)}</p>'
+        f'<p><strong>Equipamento:</strong> {escape(equipment or "-")}</p>'
+        f'<p><strong>Marca e modelo:</strong> {escape(brand_model or "-")}</p>'
+        f'<p><strong>Descrição:</strong></p><p style="white-space:pre-wrap">{escape(description)}</p>'
+        f'{photos_line}'
+        f'<p style="font-size:12px;color:#888;margin-top:24px">Enviado através do site {escape(EMAIL_FROM_NAME)}.</p>'
+        f'</td></tr></table>'
+    )
+    await send_email(to=OWNER_EMAIL, subject=f"[TEKNOVA] Pedido de orçamento — {name}",
+                     html=html, reply_to=email, attachments=attachments)
+    return {"status": "success", "id": quote_id}
+
+
 app.include_router(api_router)
 
 app.add_middleware(
@@ -97,20 +345,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 @app.on_event("startup")
 async def start_index_build():
-    app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+    app.state.index_task = asyncio.create_task(ensure_indexes())
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
-    app.state.index_task.cancel()  # stop a build still running before its client closes
+    app.state.index_task.cancel()
     with suppress(asyncio.CancelledError):
         await app.state.index_task
     client.close()

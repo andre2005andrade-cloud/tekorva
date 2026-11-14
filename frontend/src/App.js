@@ -1,55 +1,54 @@
-import { useEffect } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
-import { HOME } from "@/constants/testIds";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { Toaster } from "sonner";
+import { Layout } from "@/components/Layout";
+import { LANGS, DEFAULT_LANG } from "@/i18n/LanguageContext";
+import Home from "@/pages/Home";
+import Servicos from "@/pages/Servicos";
+import Sobre from "@/pages/Sobre";
+import Contactos from "@/pages/Contactos";
+import Orcamento from "@/pages/Orcamento";
+import Legal from "@/pages/Legal";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+function preferredLang() {
+  try {
+    const saved = localStorage.getItem("teknova_lang");
+    if (LANGS.includes(saved)) return saved;
+  } catch (e) {
+    /* ignore */
+  }
+  return DEFAULT_LANG;
+}
 
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
-
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
-
-  return (
-    // The marker attribute below lets the platform probe detect the stock splash — remove it with this page
-    <div data-emergent-splash>
-      <header className="App-header">
-        <a
-          data-testid={HOME.emergentLink}
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
-  );
-};
+function LangGuard({ children }) {
+  const lang = window.location.pathname.split("/")[1];
+  if (!LANGS.includes(lang)) return <Navigate to={`/${preferredLang()}`} replace />;
+  try {
+    localStorage.setItem("teknova_lang", lang);
+  } catch (e) {
+    /* ignore */
+  }
+  return children;
+}
 
 function App() {
   return (
     <div className="App">
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Home />}>
+          <Route path="/" element={<Navigate to={`/${preferredLang()}`} replace />} />
+          <Route path="/:lang" element={<LangGuard><Layout /></LangGuard>}>
             <Route index element={<Home />} />
+            <Route path="servicos" element={<Servicos />} />
+            <Route path="sobre" element={<Sobre />} />
+            <Route path="contactos" element={<Contactos />} />
+            <Route path="orcamento" element={<Orcamento />} />
+            <Route path="legal/:doc" element={<Legal />} />
+            <Route path="*" element={<Home />} />
           </Route>
         </Routes>
       </BrowserRouter>
+      <Toaster theme="dark" position="top-right" richColors />
     </div>
   );
 }

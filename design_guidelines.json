@@ -1,0 +1,171 @@
+{
+  "build_manifest": {
+    "direction": {
+      "app_type": "marketing_site",
+      "ambition": "A3 EXPRESSIVE",
+      "mode": "dark",
+      "rail": "form",
+      "spine": [
+        "Home",
+        "Serviços",
+        "Sobre Nós",
+        "Pedir Orçamento",
+        "Contactos"
+      ],
+      "name": "TEKNOVA",
+      "tone": "Dark premium tech-company",
+      "axes": [
+        "minimalist",
+        "technological",
+        "premium"
+      ]
+    },
+    "tone_tokens": {
+      "fonts": {
+        "heading": "Outfit, sans-serif",
+        "body": "IBM Plex Sans, sans-serif"
+      },
+      "colors": {
+        "ground": "#080A0F",
+        "surface": "#11151D",
+        "accent": "#FF1744",
+        "ink": "#FFFFFF",
+        "muted": "#9299A6"
+      },
+      "spacing": "generous (p-6 to p-24)",
+      "border_radius": "rounded-none to rounded-sm",
+      "shadows": "subtle dark ambient, no heavy shadows"
+    },
+    "conversion_wiring": {
+      "primary_action": "form",
+      "locations": [
+        "header_button",
+        "hero_cta",
+        "servicos_detail_button"
+      ],
+      "behavior": "Redirects to Pedir Orçamento page with file upload form"
+    },
+    "content_slots": [
+      {
+        "slot": "hero_title",
+        "text": "TECNOLOGIA. PRECISÃO. CONFIANÇA.",
+        "source": "brief"
+      },
+      {
+        "slot": "about_title",
+        "text": "TECNOLOGIA COM PROPÓSITO.",
+        "source": "brief"
+      },
+      {
+        "slot": "brand_name",
+        "text": "TEKNOVA",
+        "source": "brief"
+      },
+      {
+        "slot": "brand_slogan",
+        "text": "Technology Solutions",
+        "source": "brief"
+      },
+      {
+        "slot": "services_cards",
+        "text": "Reparação de Hardware, Montagem de Computadores, Manutenção Informática, Assistência Técnica, Soluções Digitais",
+        "source": "brief"
+      }
+    ],
+    "fabrication_guardrails": [
+      "No invented certifications",
+      "No invented founding years",
+      "No invented client numbers",
+      "No invented prices",
+      "No invented testimonials",
+      "No real contacts (use placeholders for email, phone, location, hours)"
+    ],
+    "locale": {
+      "language": "PT-PT (default), EN",
+      "currency": "EUR"
+    },
+    "instructions_to_main_agent": "The brief provided is the visual source of truth. Use the exact palette. Maintain a dark/black dominant minimalist tech aesthetic. Keep borders thin (#2A2F3A or #9299A6/20), dark cards (#11151D), linear icons (lucide-react, styled with thin stroke), and lots of negative space. Avoid gaming/RGB aesthetics (no exaggerated gradients). Logo: Create a text/stylised-T brand placeholder featuring a geometric 'T' symbol in White/Grey, with small Electric Red (#FF1744) squares dispersing to symbolize tech/innovation. Header: Fixed with logo left, nav right, highlighted 'Pedir Orçamento' button, mobile hamburger with smooth animation, and a minimal PT | EN language selector where active language is red (#FF1744). Incorporate subtle circuit-inspired background graphics where appropriate using pure CSS or SVG."
+  },
+  "typography": {
+    "heading": {
+      "family": "Outfit, sans-serif",
+      "weights": [400, 600, 700],
+      "sizes": {
+        "h1": "text-4xl md:text-5xl lg:text-6xl tracking-tighter font-bold",
+        "h2": "text-3xl md:text-4xl tracking-tight font-semibold",
+        "h3": "text-xl md:text-2xl font-medium"
+      }
+    },
+    "body": {
+      "family": "IBM Plex Sans, sans-serif",
+      "weights": [400, 500],
+      "sizes": {
+        "base": "text-base leading-relaxed text-[#9299A6]",
+        "sm": "text-sm text-[#9299A6]"
+      }
+    }
+  },
+  "colors": {
+    "background": "#080A0F",
+    "card_background": "#11151D",
+    "accent": "#FF1744",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#9299A6",
+    "border": "rgba(146, 153, 166, 0.15)"
+  },
+  "visual_enhancers": {
+    "borders": "1px solid rgba(146, 153, 166, 0.15)",
+    "shadows": "Minimal ambient shadow. Rely on background color contrast (080A0F vs 11151D) and borders for separation.",
+    "gradients": "Avoid exaggerated gradients. Only use transparent-to-solid fades for text legibility over images.",
+    "textures": "Subtle electronic-circuit-inspired graphic elements. Low opacity."
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-[#FF1744] text-[#FFFFFF] hover:bg-[#D50032] transition-colors rounded-sm px-6 py-3 font-medium flex items-center justify-center",
+      "secondary": "bg-transparent border border-[rgba(146,153,166,0.3)] text-[#FFFFFF] hover:border-[#FF1744] hover:text-[#FF1744] transition-colors rounded-sm px-6 py-3 font-medium flex items-center justify-center"
+    },
+    "cards": {
+      "default": "bg-[#11151D] border border-[rgba(146,153,166,0.15)] rounded-sm p-6 lg:p-8 hover:-translate-y-1 transition-transform duration-300 flex flex-col items-start gap-4"
+    },
+    "icons": {
+      "library": "lucide-react",
+      "style": "stroke-[1.5] text-[#FF1744]"
+    }
+  },
+  "layout": {
+    "spacing": "Generous spacing. Use py-24 for main sections. Gap-8 to gap-12 in grids.",
+    "grid": "Bento-style or standard CSS grid with large gaps. Mobile-first grid-cols-1, scaling to md:grid-cols-2 or lg:grid-cols-3.",
+    "header": "fixed top-0 w-full z-50 bg-[#080A0F]/90 backdrop-blur-md border-b border-[rgba(146,153,166,0.15)]"
+  },
+  "motion": {
+    "entrance": "fade-in and slight translate-y-4 for sections via framer-motion",
+    "hover": "cards slight lift, buttons subtle background transition. Mobile menu smooth slide-in."
+  },
+  "accessibility": {
+    "contrast": "Ensure #9299A6 on #080A0F meets APCA/WCAG ratio. Maintain distinct focus states.",
+    "reduced_motion": "Respect prefers-reduced-motion for all entrance animations."
+  },
+  "image_urls": [
+    {
+      "url": "https://images.unsplash.com/photo-1580584126903-c17d41830450?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxNzV8MHwxfHNlYXJjaHwzfHxjaXJjdWl0JTIwYm9hcmQlMjBkYXJrfGVufDB8fHx8MTc5NDYwMTYyNXww&ixlib=rb-4.1.0&q=85",
+      "description": "Red and black circuit board with intricate metallic pathways",
+      "category": "hero_background"
+    },
+    {
+      "url": "https://images.unsplash.com/photo-1719400471588-575b23e27bd7?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDZ8MHwxfHNlYXJjaHwyfHx0ZWNoJTIwd29ya3NwYWNlJTIwZGFya3xlbnwwfHx8fDE3OTQ2MDE2MjV8MA&ixlib=rb-4.1.0&q=85",
+      "description": "A man sitting in front of three computer monitors in a dark tech workspace",
+      "category": "sobre_nos_image"
+    },
+    {
+      "url": "https://images.unsplash.com/photo-1650661926447-9efb2610f64c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2OTV8MHwxfHNlYXJjaHwxfHxjb21wdXRlciUyMHJlcGFpciUyMGRhcmt8ZW58MHx8fHwxNzk0NjAxNjI1fDA&ixlib=rb-4.1.0&q=85",
+      "description": "Laptop sits on a desk in a dark room",
+      "category": "porque_teknova_image"
+    },
+    {
+      "url": "https://images.unsplash.com/photo-1696710257827-75e2e5954059?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1OTV8MHwxfHNlYXJjaHwyfHxjdXN0b20lMjBwYyUyMGJ1aWxkfGVufDB8fHx8MTc5NDYwMTYyOXww&ixlib=rb-4.1.0&q=85",
+      "description": "A gaming computer setup / PC build in a dark room",
+      "category": "servicos_detail_image"
+    }
+  ],
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": "Do not center align the app container. Create depth with z-index. Do not use generic emoji for icons. Use lucide-react. Every interaction needs micro-animations. Ensure test ids are present on interactive elements. Include standard accessible data-testid attributes for forms, links, and buttons."
+}
