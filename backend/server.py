@@ -14,6 +14,8 @@ from html.parser import HTMLParser
 from urllib.parse import urlparse
 
 import base64
+import io
+from zoneinfo import ZoneInfo
 import httpx
 from bson import Binary
 from fastapi import FastAPI, APIRouter, Query, Request, HTTPException, Form, UploadFile, File, Depends, Response
@@ -35,6 +37,7 @@ db = client[os.environ['DB_NAME']]
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+LISBON = ZoneInfo("Europe/Lisbon")
 
 # ---------------------------------------------------------------------------
 # Email (Emergent managed Resend) — see RESEND playbook
@@ -502,6 +505,71 @@ async def list_contacts(status: Optional[str] = Query(None, pattern="^(new|answe
 @admin_router.patch("/contacts/{contact_id}")
 async def update_contact(contact_id: str, payload: RequestUpdate):
     return await _update_request("contacts", contact_id, payload)
+
+
+@admin_router.get("/summary")
+async def admin_summary():
+    """Lightweight poll for new-request alerts."""
+    unanswered = {"status": {"$ne": "answered"}}
+    latest = await db.quotes.find({}, {"_id": 0, "created_at": 1}).sort("created_at", -1).limit(1).to_list(1)
+    return {
+        "quotes_new": await db.quotes.count_documents(unanswered),
+        "contacts_new": await db.contacts.count_documents(unanswered),
+        "latest_quote_at": latest[0]["created_at"] if latest else None,
+    }
+
+
+def _excel_date(iso: Optional[str]):
+    if not iso:
+        return None
+    try:
+        return datetime.fromisoformat(iso).astimezone(LISBON).replace(tzinfo=None)
+    except ValueError:
+        return None
+
+
+@admin_router.get("/quotes/export.xlsx")
+async def export_quotes():
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+
+    quotes = await db.quotes.find({}, {"_id": 0}).sort("created_at", -1).to_list(10000)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Pedidos de orçamento"
+    headers = [("Referência", 12), ("Recebido em", 17), ("Estado", 13), ("Respondido em", 17), ("Nome", 24),
+               ("Email", 28), ("Telefone", 16), ("Serviço", 24), ("Equipamento", 18), ("Marca e modelo", 20),
+               ("Descrição", 50), ("Fotografias", 11), ("Valor orçamentado (€)", 18), ("Notas internas", 45)]
+    ws.append([h for h, _ in headers])
+    for i, (_, width) in enumerate(headers, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = width
+        cell = ws.cell(row=1, column=i)
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="FF1744")
+        cell.alignment = Alignment(vertical="center")
+    for q in quotes:
+        ws.append([
+            q["id"][:8].upper(), _excel_date(q.get("created_at")),
+            "Respondido" if q.get("status") == "answered" else "Por responder",
+            _excel_date(q.get("answered_at")), q.get("name", ""), q.get("email", ""), q.get("phone", ""),
+            q.get("service_type", ""), q.get("equipment", ""), q.get("brand_model", ""), q.get("description", ""),
+            len(q.get("photos") or []), q.get("quoted_price"), q.get("notes", ""),
+        ])
+    for row in ws.iter_rows(min_row=2):
+        row[1].number_format = row[3].number_format = "dd/mm/yyyy hh:mm"
+        row[12].number_format = '#,##0.00 "€"'
+        for c in (row[10], row[13]):
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    filename = f"tekorva-pedidos-{datetime.now(LISBON).strftime('%Y-%m-%d')}.xlsx"
+    return Response(content=buf.getvalue(),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"})
 
 
 @admin_router.get("/quotes/{quote_id}/photos/{index}")

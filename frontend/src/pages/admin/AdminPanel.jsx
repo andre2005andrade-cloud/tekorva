@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LogOut, Image as ImageIcon, Inbox, FileText, MessageSquare, Search, X, KeyRound } from "lucide-react";
+import { LogOut, Image as ImageIcon, Inbox, FileText, MessageSquare, Search, X, KeyRound, Download } from "lucide-react";
+import { useRequestAlerts } from "../../lib/useRequestAlerts";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { toast } from "sonner";
 import { Logo } from "../../components/Logo";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "../../components/ui/dialog";
-import { adminLogout, adminMe, listRequests, updateRequest, photoUrl } from "../../lib/adminApi";
+import { adminLogout, adminMe, listRequests, updateRequest, photoUrl, quotesExportUrl } from "../../lib/adminApi";
 import { QuoteCard, ContactCard } from "./RequestCards";
 
 const SECTIONS = [
@@ -39,7 +40,6 @@ export default function AdminPanel() {
   }, [query]);
 
   useEffect(() => {
-    document.title = "Área reservada — TEKORVA";
     adminMe().then(setAdmin).catch(() => navigate("/admin/login", { replace: true }));
   }, [navigate]);
 
@@ -64,6 +64,8 @@ export default function AdminPanel() {
     if (admin) load();
   }, [admin, load]);
 
+  const alerts = useRequestAlerts({ enabled: !!admin, baseTitle: "Área reservada — TEKORVA", onNew: load });
+
   const update = async (item, changes) => {
     setBusyId(item.id);
     try {
@@ -71,6 +73,7 @@ export default function AdminPanel() {
       if (changes.status) toast.success(changes.status === "answered" ? "Marcado como respondido" : "Reaberto");
       else toast.success("Notas guardadas");
       await load();
+      if (changes.status) alerts.refresh();
     } catch {
       toast.error("Não foi possível guardar as alterações.");
     } finally {
@@ -182,6 +185,16 @@ export default function AdminPanel() {
               </button>
             )}
           </label>
+          {section === "quotes" && (
+            <a
+              href={quotesExportUrl}
+              download
+              className="sm:ml-auto inline-flex items-center justify-center gap-2 border border-[rgba(146,153,166,0.3)] text-white text-sm font-medium px-4 py-2.5 rounded-sm hover:border-[#FF1744] hover:text-[#FF1744] transition-colors"
+              data-testid="admin-export-quotes"
+            >
+              <Download size={16} /> Exportar Excel
+            </a>
+          )}
           {search && !loading && (
             <p className="text-sm text-[#9299A6]" data-testid="admin-search-results">
               {data.items.length} {data.items.length === 1 ? "resultado" : "resultados"} para “{search}”

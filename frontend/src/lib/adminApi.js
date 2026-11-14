@@ -25,3 +25,5 @@ export const changePassword = (current_password, new_password) =>
   admin.post("/auth/change-password", { current_password, new_password }).then((r) => r.data);
 export const updateRequest = (kind, id, changes) => admin.patch(`/admin/${kind}/${id}`, changes).then((r) => r.data);
 export const photoUrl = (id, index) => `${API}/admin/quotes/${id}/photos/${index}`;
+export const getSummary = () => admin.get("/admin/summary").then((r) => r.data);
+export const quotesExportUrl = `${API}/admin/quotes/export.xlsx`;

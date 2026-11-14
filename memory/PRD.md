@@ -34,6 +34,9 @@ OWNER_EMAIL (recipient — currently delivered@resend.dev TEST address), CONTACT
 
 - Hidden shortcut (2026-11-14): Shift+F10 on any public page opens /admin (components/Layout.jsx AdminShortcut)
 
+- New request alerts (2026-11-14): panel polls GET /api/admin/summary every 30s (+ on tab focus); tab title "(N) ..." and red count badge on favicon; toast + list refresh when new quotes/messages arrive (lib/useRequestAlerts.js)
+- Excel export (2026-11-14): GET /api/admin/quotes/export.xlsx (openpyxl) — all quotes with dates (Europe/Lisbon), status, client data, photos count, quoted price (€ format), notes; "Exportar Excel" button in quotes section
+
 ## Backlog
 - P0: set real OWNER_EMAIL and contact data
 - P1: prerendering for SEO crawlers (SPA); sitemap.xml
