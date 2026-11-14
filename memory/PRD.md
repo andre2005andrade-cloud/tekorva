@@ -47,6 +47,8 @@ OWNER_EMAIL (recipient — currently delivered@resend.dev TEST address), CONTACT
 - Footer logo: 5 taps within 3s opens /admin (works on phones)
 - Back-office exit + auto logout (2026-11-14): per-tab sessionStorage marker (lib/adminSession.js). Shift+F10 inside panel = logout + back to site. Going back to the public site, opening /admin in a new tab, or closing the tab forces a new login (server cookie is cleared). Reload keeps session. Print tab opened via window.open inherits the session.
 
+- Fix (2026-11-14): Shift+F10 exit now works on every back-office screen (login, panel, print) via shared useAdminExitShortcut hook in lib/adminSession.js
+
 ## Backlog
 - P0: set real OWNER_EMAIL and contact data
 - P1: prerendering for SEO crawlers (SPA); sitemap.xml

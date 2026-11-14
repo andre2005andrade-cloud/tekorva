@@ -4,7 +4,7 @@ import { Lock, LogIn } from "lucide-react";
 import { Logo } from "../../components/Logo";
 import { CircuitBackground } from "../../components/CircuitBackground";
 import { adminLogin, adminMe, formatApiError } from "../../lib/adminApi";
-import { hasAdminSession, markAdminSession, endAdminSession } from "../../lib/adminSession";
+import { hasAdminSession, markAdminSession, endAdminSession, useAdminExitShortcut } from "../../lib/adminSession";
 
 const inputClass =
   "w-full bg-[#080A0F] border border-[rgba(146,153,166,0.25)] rounded-sm px-4 py-3 text-white focus:outline-none focus:border-[#FF1744] transition-colors";
@@ -15,6 +15,7 @@ export default function AdminLogin() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  useAdminExitShortcut(navigate);
 
   useEffect(() => {
     document.title = "Área reservada — TEKORVA";

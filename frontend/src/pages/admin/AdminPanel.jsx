@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Logo } from "../../components/Logo";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "../../components/ui/dialog";
 import { adminMe, listRequests, updateRequest, photoUrl, quotesExportUrl } from "../../lib/adminApi";
-import { hasAdminSession, endAdminSession, preferredSitePath } from "../../lib/adminSession";
+import { hasAdminSession, endAdminSession, useAdminExitShortcut } from "../../lib/adminSession";
 import { STAGES, stageLabel } from "./stages";
 import { QuoteCard, ContactCard } from "./RequestCards";
 
@@ -56,17 +56,7 @@ export default function AdminPanel() {
   }, [navigate]);
 
   // Shift+F10 closes the back-office: logs out and returns to the public site.
-  useEffect(() => {
-    const onKey = async (e) => {
-      if (e.shiftKey && e.key === "F10") {
-        e.preventDefault();
-        await endAdminSession();
-        navigate(preferredSitePath(), { replace: true });
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [navigate]);
+  useAdminExitShortcut(navigate);
 
   const load = useCallback(async () => {
     setLoading(true);

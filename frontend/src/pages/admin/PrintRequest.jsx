@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Printer, X } from "lucide-react";
 import { getRequest, photoUrl } from "../../lib/adminApi";
 import { getConfig } from "../../lib/api";
-import { hasAdminSession, endAdminSession } from "../../lib/adminSession";
+import { hasAdminSession, endAdminSession, useAdminExitShortcut } from "../../lib/adminSession";
 import { stageLabel } from "./stages";
 
 const KINDS = {
@@ -51,6 +51,7 @@ export default function PrintRequest() {
   const [config, setConfig] = useState(null);
   const [error, setError] = useState("");
   const [withNotes, setWithNotes] = useState(false);
+  useAdminExitShortcut(navigate);
   const meta = KINDS[kind];
 
   useEffect(() => {

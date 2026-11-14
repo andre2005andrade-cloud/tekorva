@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { adminLogout } from "./adminApi";
 
 // Per-tab admin session marker. sessionStorage survives reloads but is cleared
@@ -37,4 +38,19 @@ export function preferredSitePath() {
   } catch {
     return "/pt";
   }
+}
+
+// Shift+F10 anywhere in the back-office (login, panel, print): log out and return to the site.
+export function useAdminExitShortcut(navigate) {
+  useEffect(() => {
+    const onKey = async (e) => {
+      if (e.shiftKey && e.key === "F10") {
+        e.preventDefault();
+        await endAdminSession();
+        navigate(preferredSitePath(), { replace: true });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate]);
 }
