@@ -20,6 +20,7 @@ import httpx
 from bson import Binary
 from fastapi import FastAPI, APIRouter, Query, Request, HTTPException, Form, UploadFile, File, Depends, Response
 from auth import build_auth, client_ip
+from ai import build_ai
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -229,6 +230,7 @@ INDEXES: dict[str, list[IndexModel]] = {
     "quote_photos": [IndexModel([("quote_id", ASCENDING), ("index", ASCENDING)], name="quote_idx", unique=True)],
     "users": [IndexModel([("email", ASCENDING)], name="email", unique=True)],
     "login_attempts": [IndexModel([("identifier", ASCENDING)], name="identifier")],
+    "chat_messages": [IndexModel([("session_id", ASCENDING), ("created_at", ASCENDING)], name="session_created")],
     "contacts": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("created_at", DESCENDING)], name="created_desc"),
@@ -669,6 +671,9 @@ async def get_contact(contact_id: str):
 app.include_router(api_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
+ai_public_router, ai_admin_router = build_ai(db, get_current_admin, client_ip)
+app.include_router(ai_public_router)
+app.include_router(ai_admin_router)
 
 app.add_middleware(
     CORSMiddleware,

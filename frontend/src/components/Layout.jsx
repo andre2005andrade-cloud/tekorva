@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
+import { ChatWidget } from "./ChatWidget";
 import { LanguageProvider } from "../i18n/LanguageContext";
 import { getConfig } from "../lib/api";
 import { hasAdminSession, endAdminSession } from "../lib/adminSession";
@@ -60,6 +61,7 @@ export function Layout() {
           <Outlet context={{ config }} />
         </main>
         <Footer config={config} />
+        <ChatWidget />
       </div>
     </LanguageProvider>
   );

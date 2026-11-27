@@ -1,0 +1,220 @@
+"""TEKORVA AI features (OpenAI via emergentintegrations): public chat assistant,
+admin reply drafts and admin pre-diagnosis. All responses are streamed (SSE)."""
+import json
+import os
+import time
+import uuid
+import logging
+from datetime import datetime, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from emergentintegrations.llm.chat import LlmChat, UserMessage, TextDelta, StreamDone
+
+logger = logging.getLogger(__name__)
+
+MODEL = ("openai", "gpt-5.6-terra")
+HISTORY_LIMIT = 20
+
+SERVICES_PT = """- Reparação de Hardware: computadores desktop, portáteis, diagnóstico de avarias, impressoras, diagnóstico e manutenção de UPS, reparação e substituição de ecrãs e monitores.
+- Montagem de Computadores: PCs personalizados, PCs gaming, workstations, atualização de componentes, instalação de SSD e RAM, organização e gestão de cabos.
+- Manutenção Informática: limpeza interna, substituição de pasta térmica, limpeza de portáteis, instalação e configuração de Windows, remoção de malware, otimização de desempenho.
+- Assistência Técnica: assistência informática ao domicílio, suporte a empresas, instalação e configuração de impressoras, configuração de redes, instalação de equipamentos, manutenção preventiva.
+- Soluções Digitais: desenvolvimento de websites, websites institucionais, landing pages, configuração de domínios e alojamento, manutenção de websites."""
+
+LANG_RULE = {
+    "pt": "Responde SEMPRE em português de Portugal (PT-PT). Nunca uses expressões ou ortografia do português do Brasil (usa 'ecrã', 'telemóvel', 'portátil', 'tu'/'contactar', etc.).",
+    "en": "ALWAYS reply in professional international English.",
+}
+
+
+def _contacts_text() -> str:
+    parts = []
+    if os.environ.get("CONTACT_WHATSAPP"):
+        parts.append(f"WhatsApp: https://wa.me/{''.join(c for c in os.environ['CONTACT_WHATSAPP'] if c.isdigit())}")
+    if os.environ.get("CONTACT_PHONE"):
+        parts.append(f"Telefone/Phone: {os.environ['CONTACT_PHONE']}")
+    return "; ".join(parts) or "(contactos indisponíveis — sugere a página de Contactos)"
+
+
+def _chat_system(lang: str) -> str:
+    return f"""És o assistente virtual do website da TEKORVA — Technology Solutions, empresa de assistência informática e soluções tecnológicas em Portugal.
+{LANG_RULE[lang]}
+
+Serviços da TEKORVA:
+{SERVICES_PT}
+
+Regras obrigatórias:
+1. Responde apenas a temas relacionados com informática, tecnologia e os serviços da TEKORVA. Para outros temas, recusa com simpatia e volta ao tema.
+2. NUNCA inventes preços, prazos, disponibilidade, garantias, certificações, moradas, horários, avaliações ou números de clientes. Não tens essa informação.
+3. Quando não souberes responder (preços, prazos, disponibilidade ou qualquer dado concreto), sugere contacto direto por WhatsApp ou telefone: {_contacts_text()}. Podes também sugerir o formulário de pedido de orçamento: /{lang}/orcamento.
+4. Podes dar dicas gerais e seguras de diagnóstico (ex.: verificar cabos, reiniciar), mas para avarias recomenda sempre uma avaliação técnica pela TEKORVA. Nunca sugiras abrir equipamentos com riscos elétricos (fontes de alimentação, UPS, ecrãs).
+5. Nunca peças palavras-passe, dados de pagamento ou dados pessoais sensíveis.
+6. Sê breve (2 a 5 frases), claro, simpático e profissional. Usa listas curtas quando ajudar. Não uses markdown pesado (sem tabelas nem títulos)."""
+
+
+REPLY_SYSTEM = """És um assistente que escreve rascunhos de resposta por email em nome da TEKORVA — Technology Solutions (assistência informática, Portugal).
+{lang_rule}
+Regras:
+- Escreve apenas o corpo do email (sem linha de assunto), pronto a enviar, com saudação personalizada pelo primeiro nome e despedida "Com os melhores cumprimentos,\nEquipa TEKORVA" (ou em inglês "Best regards,\nThe TEKORVA Team").
+- Tom profissional, próximo e claro. 80 a 180 palavras.
+- Usa APENAS a informação fornecida. Se houver um valor orçamentado, menciona-o exatamente; se não houver, NÃO inventes preços — propõe avaliar o equipamento ou pede os detalhes em falta.
+- Nunca inventes prazos, garantias, disponibilidade, moradas ou horários. Se forem necessários, deixa um marcador entre parênteses retos, ex.: [indicar prazo].
+- Não afirmes que o equipamento já foi recebido, diagnosticado ou reparado, a não ser que o "Estado da reparação" o indique. Não acrescentes informação sobre IVA ou condições de pagamento.
+- Não peças palavras-passe nem dados de pagamento."""
+
+DIAGNOSIS_SYSTEM = """És um técnico de informática sénior da TEKORVA a fazer uma triagem interna (pré-diagnóstico) de um pedido de cliente. Isto é apenas para a equipa, não para o cliente.
+Responde em português de Portugal, de forma objetiva e técnica, neste formato exato (texto simples, sem markdown pesado):
+Causas prováveis:
+- (2 a 4 causas, da mais para a menos provável)
+Verificações a fazer:
+- (3 a 5 passos de diagnóstico concretos)
+Peças/material possivelmente necessários:
+- (lista curta, ou "Nenhum previsto")
+Informação em falta a pedir ao cliente:
+- (lista curta, ou "Nenhuma")
+Notas de segurança:
+- (só se aplicável, ex.: UPS/baterias, fontes, ecrãs)
+Baseia-te só na informação dada; indica quando a descrição é insuficiente. Não inventes preços nem prazos."""
+
+
+STAGE_PT = {"received": "Recebido", "diagnosis": "Em diagnóstico", "waiting_parts": "A aguardar peças",
+            "repairing": "Em reparação", "ready": "Pronto para levantamento", "delivered": "Entregue"}
+
+
+def _sse(payload: dict) -> str:
+    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+
+
+async def _stream(chat: LlmChat, text: str, on_done=None):
+    """Yield SSE events for a streamed completion; call on_done(full_text) at the end."""
+    full = ""
+    try:
+        async for ev in chat.stream_message(UserMessage(text=text)):
+            if isinstance(ev, TextDelta):
+                full += ev.content
+                yield _sse({"delta": ev.content})
+            elif isinstance(ev, StreamDone):
+                break
+        if on_done:
+            await on_done(full)
+        yield _sse({"done": True})
+    except Exception as exc:  # surface a clean error to the client
+        logger.error("AI stream failed: %s", exc)
+        yield _sse({"error": "unavailable"})
+
+
+def _new_chat(session_id: str, system: str, initial: Optional[list] = None) -> LlmChat:
+    messages = [{"role": "system", "content": system}] + (initial or [])
+    return LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=session_id,
+                   system_message=system, initial_messages=messages).with_model(*MODEL)
+
+
+class ChatInput(BaseModel):
+    session_id: str = Field(min_length=8, max_length=64)
+    message: str = Field(min_length=1, max_length=1000)
+    lang: str = Field(default="pt", pattern="^(pt|en)$")
+
+
+class ReplyInput(BaseModel):
+    kind: str = Field(pattern="^(quotes|contacts)$")
+    id: str
+    lang: str = Field(default="pt", pattern="^(pt|en)$")
+
+
+class DiagnosisInput(BaseModel):
+    id: str
+
+
+def build_ai(db, get_current_admin, client_ip):
+    public = APIRouter(prefix="/api/chat")
+    admin = APIRouter(prefix="/api/admin/ai", dependencies=[Depends(get_current_admin)])
+    rate: dict[str, list[float]] = {}
+
+    def limit(ip: str, max_hits: int = 15, window: float = 60.0):
+        now = time.time()
+        hits = [t for t in rate.get(ip, []) if now - t < window]
+        if len(hits) >= max_hits:
+            raise HTTPException(status_code=429, detail="Demasiadas mensagens. Aguarda um momento.")
+        rate[ip] = hits + [now]
+
+    @public.post("")
+    async def chat(payload: ChatInput, request: Request):
+        limit(client_ip(request))
+        history = await db.chat_messages.find(
+            {"session_id": payload.session_id}, {"_id": 0, "role": 1, "content": 1}
+        ).sort("created_at", -1).limit(HISTORY_LIMIT).to_list(HISTORY_LIMIT)
+        history.reverse()
+        now = datetime.now(timezone.utc).isoformat()
+        await db.chat_messages.insert_one({"id": str(uuid.uuid4()), "session_id": payload.session_id,
+                                           "role": "user", "content": payload.message, "lang": payload.lang,
+                                           "created_at": now})
+        chat_ = _new_chat(payload.session_id, _chat_system(payload.lang), history)
+
+        async def save(full: str):
+            await db.chat_messages.insert_one({"id": str(uuid.uuid4()), "session_id": payload.session_id,
+                                               "role": "assistant", "content": full, "lang": payload.lang,
+                                               "created_at": datetime.now(timezone.utc).isoformat()})
+
+        return StreamingResponse(_stream(chat_, payload.message, save), media_type="text/event-stream",
+                                 headers=SSE_HEADERS)
+
+    @public.get("/{session_id}")
+    async def chat_history(session_id: str):
+        items = await db.chat_messages.find({"session_id": session_id}, {"_id": 0, "role": 1, "content": 1}) \
+            .sort("created_at", 1).limit(100).to_list(100)
+        return {"messages": items}
+
+    @admin.post("/reply")
+    async def draft_reply(payload: ReplyInput):
+        doc = await db[payload.kind].find_one({"id": payload.id}, {"_id": 0})
+        if not doc:
+            raise HTTPException(status_code=404, detail="Pedido não encontrado")
+        if payload.kind == "quotes":
+            price = doc.get("quoted_price")
+            received = doc.get("stage") in ("received", "diagnosis", "waiting_parts", "repairing", "ready", "delivered")
+            custody = ("O equipamento JÁ está na TEKORVA." if received else
+                       "IMPORTANTE: o equipamento AINDA NÃO foi entregue à TEKORVA — não digas que foi recebido; "
+                       "se fizer sentido, convida o cliente a trazê-lo ou a agendar a recolha.")
+            facts = (f"{custody}\n"
+                     f"Tipo: pedido de orçamento/reparação\nCliente: {doc.get('name')}\nServiço: {doc.get('service_type')}\n"
+                     f"Equipamento: {doc.get('equipment') or '-'}\nMarca e modelo: {doc.get('brand_model') or '-'}\n"
+                     f"Descrição do cliente: {doc.get('description')}\n"
+                     f"Valor orçamentado: {(f'{price:,.2f}'.replace(',', ' ').replace('.', ',') + ' €') if price is not None else 'ainda não definido'}\n"
+                     f"Estado da reparação: {STAGE_PT.get(doc.get('stage') or '', 'sem estado (equipamento ainda não recebido)')}\n"
+                     f"Notas internas da equipa (usar só se relevante, nunca copiar literalmente): {doc.get('notes') or '-'}")
+        else:
+            facts = (f"Tipo: mensagem de contacto\nCliente: {doc.get('name')}\nMensagem: {doc.get('message')}\n"
+                     f"Notas internas da equipa (usar só se relevante): {doc.get('notes') or '-'}")
+        system = REPLY_SYSTEM.format(lang_rule=LANG_RULE[payload.lang])
+        chat_ = _new_chat(f"reply-{payload.id}-{uuid.uuid4()}", system)
+
+        async def save(full: str):
+            await db[payload.kind].update_one({"id": payload.id}, {"$set": {"ai_reply_draft": full}})
+
+        return StreamingResponse(_stream(chat_, f"Escreve o rascunho de resposta para:\n{facts}", save),
+                                 media_type="text/event-stream", headers=SSE_HEADERS)
+
+    @admin.post("/diagnosis")
+    async def diagnosis(payload: DiagnosisInput):
+        doc = await db.quotes.find_one({"id": payload.id}, {"_id": 0})
+        if not doc:
+            raise HTTPException(status_code=404, detail="Pedido não encontrado")
+        facts = (f"Serviço pedido: {doc.get('service_type')}\nEquipamento: {doc.get('equipment') or '-'}\n"
+                 f"Marca e modelo: {doc.get('brand_model') or '-'}\nDescrição do cliente: {doc.get('description')}\n"
+                 f"Fotografias anexadas: {len(doc.get('photos') or [])}")
+        chat_ = _new_chat(f"diag-{payload.id}-{uuid.uuid4()}", DIAGNOSIS_SYSTEM)
+
+        async def save(full: str):
+            await db.quotes.update_one({"id": payload.id}, {"$set": {
+                "ai_diagnosis": full, "ai_diagnosis_at": datetime.now(timezone.utc).isoformat()}})
+
+        return StreamingResponse(_stream(chat_, f"Faz o pré-diagnóstico deste pedido:\n{facts}", save),
+                                 media_type="text/event-stream", headers=SSE_HEADERS)
+
+    return public, admin

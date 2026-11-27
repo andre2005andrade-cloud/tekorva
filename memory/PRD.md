@@ -49,6 +49,10 @@ OWNER_EMAIL (recipient — currently delivered@resend.dev TEST address), CONTACT
 
 - Fix (2026-11-14): Shift+F10 exit now works on every back-office screen (login, panel, print) via shared useAdminExitShortcut hook in lib/adminSession.js
 
+- ChatGPT integration (2026-11-27) — OpenAI gpt-5.6-terra via emergentintegrations + EMERGENT_LLM_KEY (backend/ai.py), all responses streamed (SSE):
+  - Public chat assistant (components/ChatWidget.jsx): floating button on all public pages, PT/EN by site language, history in db.chat_messages (session id in localStorage, last 20 msgs as context), never invents prices/deadlines -> suggests WhatsApp/phone (from CONTACT_* env) + quote form; 15 msg/min/IP limit. POST /api/chat, GET /api/chat/{session_id}
+  - Admin "Assistente IA" on each card (pages/admin/AiAssist.jsx): Pré-diagnóstico (quotes, internal; saved as ai_diagnosis) and Rascunho de resposta PT/EN (quotes+contacts; saved as ai_reply_draft) with Copiar / Abrir no email. POST /api/admin/ai/diagnosis, POST /api/admin/ai/reply (admin auth)
+
 ## Backlog
 - P0: set real OWNER_EMAIL and contact data
 - P1: prerendering for SEO crawlers (SPA); sitemap.xml

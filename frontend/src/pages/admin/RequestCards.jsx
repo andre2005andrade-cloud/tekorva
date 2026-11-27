@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Mail, Phone, CheckCircle2, RotateCcw, StickyNote, Save, Euro, Printer } from "lucide-react";
 import { photoUrl } from "../../lib/adminApi";
 import { STAGES, stageIndex, stageLabel } from "./stages";
+import { AiAssist } from "./AiAssist";
 
 export const fmtDate = (iso) =>
   iso ? new Date(iso).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" }) : "-";
@@ -162,6 +163,7 @@ function CardShell({ item, kind, title, subjectLabel, onUpdate, busy, children, 
         </div>
       </div>
       {children}
+      <AiAssist kind={`${kind}s`} item={item} subject={subject} />
       <NotesEditor item={item} withPrice={kind === "quote"} onSave={onUpdate} busy={busy} />
     </article>
   );
