@@ -195,6 +195,51 @@ def _brand_header() -> str:
             '<p style="font-size:10px;letter-spacing:4px;color:#9299A6;margin:0 0 28px">TECHNOLOGY SOLUTIONS</p>')
 
 
+PICKUP_TEXT = {
+    "pt": {"subject": "O teu equipamento está pronto para levantamento — TEKORVA",
+           "body": "Boas notícias! A intervenção no teu equipamento está concluída e já o podes levantar.",
+           "contact": "Contacta-nos para combinar o levantamento:",
+           "equipment": "Equipamento", "price": "Valor orçamentado",
+           "reason": "porque o estado do teu pedido de reparação foi atualizado para \"Pronto para levantamento\""},
+    "en": {"subject": "Your device is ready for pickup — TEKORVA",
+           "body": "Good news! The work on your device is complete and it is ready to be collected.",
+           "contact": "Get in touch to arrange the pickup:",
+           "equipment": "Device", "price": "Quoted amount",
+           "reason": "because your repair request status was updated to \"Ready for pickup\""},
+}
+
+
+async def send_pickup_notice(doc: dict) -> bool:
+    lang = doc.get("lang") if doc.get("lang") in ("pt", "en") else "pt"
+    c, k = PICKUP_TEXT[lang], COMMON_TEXT[lang]
+    equipment = " ".join(x for x in (doc.get("equipment"), doc.get("brand_model")) if x) or doc.get("service_type", "")
+    rows = f'<strong style="color:#FFFFFF">{escape(c["equipment"])}:</strong> {escape(equipment)}<br>'
+    if doc.get("quoted_price") is not None:
+        price = f'{doc["quoted_price"]:,.2f}'.replace(",", " ").replace(".", ",") + " €"
+        rows += f'<strong style="color:#FFFFFF">{escape(c["price"])}:</strong> {escape(price)}<br>'
+    rows += f'<strong style="color:#FFFFFF">{escape(k["ref"])}:</strong> {escape(doc["id"][:8].upper())}'
+    hours = os.environ.get("CONTACT_HOURS_EN" if lang == "en" else "CONTACT_HOURS_PT", "")
+    contact_lines = "<br>".join(escape(x) for x in (os.environ.get("CONTACT_PHONE", ""), os.environ.get("CONTACT_EMAIL", ""),
+                                                     os.environ.get("CONTACT_LOCATION", ""), hours) if x)
+    html = (
+        f'<table role="presentation" width="100%" style="background:#080A0F"><tr><td style="padding:32px;font-family:Arial,sans-serif;color:#FFFFFF">'
+        f'{_brand_header()}'
+        f'<p style="margin:0 0 12px">{escape(k["hello"].format(name=doc.get("name", "")))}</p>'
+        f'<p style="color:#C9CDD4;line-height:1.6;margin:0 0 20px">{escape(c["body"])}</p>'
+        f'<table role="presentation" style="border:1px solid #2A2F3A;border-left:3px solid #FF1744;background:#11151D;width:100%"><tr><td style="padding:16px;font-size:14px;color:#C9CDD4">{rows}</td></tr></table>'
+        f'<p style="color:#C9CDD4;line-height:1.6;margin:20px 0 6px">{escape(c["contact"])}</p>'
+        f'<p style="color:#FFFFFF;line-height:1.6;margin:0">{contact_lines}</p>'
+        f'<p style="font-size:12px;color:#9299A6;margin-top:28px;line-height:1.5">{escape(k["footer"].format(brand=EMAIL_FROM_NAME, reason=c["reason"]))}</p>'
+        f'</td></tr></table>'
+    )
+    try:
+        await send_email(to=doc["email"], subject=c["subject"], html=html, reply_to=os.environ.get("CONTACT_EMAIL") or None)
+        return True
+    except Exception as exc:
+        logger.warning("Pickup notice failed for %s: %s", doc.get("id"), exc)
+        return False
+
+
 async def send_confirmation(*, kind: str, to: str, name: str, ref_id: str, lang: str, service: str = "") -> None:
     lang = lang if lang in ("pt", "en") else "pt"
     c, k = CONFIRM_TEXT[kind][lang], COMMON_TEXT[lang]
@@ -391,6 +436,7 @@ async def create_quote(
         "brand_model": brand_model.strip(),
         "description": description.strip(),
         "photos": saved_photos,
+        "lang": lang if lang in ("pt", "en") else "pt",
         "status": "new",
         "answered_at": None,
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -504,10 +550,19 @@ async def _update_request(collection: str, item_id: str, payload: RequestUpdate)
     update = {"$set": changes}
     if push:
         update["$push"] = push
+    before = await db[collection].find_one({"id": item_id}, {"_id": 0, "stage": 1})
     res = await db[collection].update_one({"id": item_id}, update)
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail=ADMIN_COLLECTIONS[collection])
-    return await db[collection].find_one({"id": item_id}, {"_id": 0})
+    doc = await db[collection].find_one({"id": item_id}, {"_id": 0})
+    notified = None
+    if collection == "quotes" and changes.get("stage") == "ready" and (before or {}).get("stage") != "ready":
+        notified = await send_pickup_notice(doc)
+        if notified:
+            await db.quotes.update_one({"id": item_id}, {"$set": {"pickup_notified_at": datetime.now(timezone.utc).isoformat()}})
+            doc["pickup_notified_at"] = datetime.now(timezone.utc).isoformat()
+    doc["pickup_notified"] = notified
+    return doc
 
 
 @admin_router.get("/quotes")

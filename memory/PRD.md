@@ -53,6 +53,10 @@ OWNER_EMAIL (recipient — currently delivered@resend.dev TEST address), CONTACT
   - Public chat assistant (components/ChatWidget.jsx): floating button on all public pages, PT/EN by site language, history in db.chat_messages (session id in localStorage, last 20 msgs as context), never invents prices/deadlines -> suggests WhatsApp/phone (from CONTACT_* env) + quote form; 15 msg/min/IP limit. POST /api/chat, GET /api/chat/{session_id}
   - Admin "Assistente IA" on each card (pages/admin/AiAssist.jsx): Pré-diagnóstico (quotes, internal; saved as ai_diagnosis) and Rascunho de resposta PT/EN (quotes+contacts; saved as ai_reply_draft) with Copiar / Abrir no email. POST /api/admin/ai/diagnosis, POST /api/admin/ai/reply (admin auth)
 
+- Fix (2026-11-27): chat widget content cut off — panel now uses dynamic viewport height (min(560px, 100dvh-8rem) desktop / 85dvh mobile), overflow-hidden, message list min-h-0 scroll, safe-area padding. Verified 1366x657, 1920x800, 768x1024, 390x664
+- Pickup notice (2026-11-27): when a quote's stage changes to "ready" (only on transition), bilingual email (quote `lang`, now stored on new quotes) sent to customer with equipment, price, ref, contacts/hours; pickup_notified_at stored + shown in tracker; toast in panel
+- Chat inbox (2026-11-27): admin section "Conversas do chat": stats (conversations, questions 30d), conversation list + transcript, delete conversation (RGPD), "O que perguntam mais? (IA)" streamed topic summary of last 30 days. API: GET /api/admin/ai/chats, GET/DELETE /api/admin/ai/chats/{sid}, POST /api/admin/ai/chats/insights
+
 ## Backlog
 - P0: set real OWNER_EMAIL and contact data
 - P1: prerendering for SEO crawlers (SPA); sitemap.xml

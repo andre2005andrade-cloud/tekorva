@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LogOut, Image as ImageIcon, Inbox, FileText, MessageSquare, Search, X, KeyRound, Download, RefreshCw } from "lucide-react";
+import { LogOut, Image as ImageIcon, Inbox, FileText, MessageSquare, Search, X, KeyRound, Download, RefreshCw, Bot } from "lucide-react";
+import { ChatInbox } from "./ChatInbox";
 import { MonthSummary } from "./MonthSummary";
 import { useRequestAlerts } from "../../lib/useRequestAlerts";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
@@ -15,6 +16,7 @@ import { QuoteCard, ContactCard } from "./RequestCards";
 const SECTIONS = [
   { key: "quotes", label: "Pedidos de orçamento", Icon: FileText },
   { key: "contacts", label: "Mensagens de contacto", Icon: MessageSquare },
+  { key: "chats", label: "Conversas do chat", Icon: Bot },
 ];
 
 const TABS = [
@@ -40,6 +42,7 @@ export default function AdminPanel() {
   const [syncing, setSyncing] = useState(false);
   const [syncedAt, setSyncedAt] = useState(null);
   const [stageFilter, setStageFilter] = useState("all");
+  const [syncTick, setSyncTick] = useState(0);
 
   useEffect(() => {
     const id = setTimeout(() => setSearch(query.trim()), 300);
@@ -59,6 +62,7 @@ export default function AdminPanel() {
   useAdminExitShortcut(navigate);
 
   const load = useCallback(async () => {
+    if (section === "chats") return;
     setLoading(true);
     try {
       const [current, other] = await Promise.all([
@@ -92,6 +96,7 @@ export default function AdminPanel() {
   const sync = async () => {
     setSyncing(true);
     try {
+      setSyncTick((n) => n + 1);
       await Promise.all([load(), alerts.refresh()]);
       toast.success("Informação sincronizada");
     } finally {
@@ -102,7 +107,9 @@ export default function AdminPanel() {
   const update = async (item, changes) => {
     setBusyId(item.id);
     try {
-      await updateRequest(section, item.id, changes);
+      const saved = await updateRequest(section, item.id, changes);
+      if (saved.pickup_notified === true) toast.success(`${item.name} foi avisado por email de que o equipamento está pronto`);
+      if (saved.pickup_notified === false) toast.error("Não foi possível enviar o aviso de levantamento por email.");
       if (changes.status) toast.success(changes.status === "answered" ? "Marcado como respondido" : "Reaberto");
       else if (changes.stage) toast.success(changes.stage === "none" ? "Estado da reparação removido" : `Estado: ${stageLabel(changes.stage)}`);
       else toast.success("Notas guardadas");
@@ -202,6 +209,10 @@ export default function AdminPanel() {
           ))}
         </div>
 
+        {section === "chats" ? (
+          <ChatInbox refreshKey={syncTick} />
+        ) : (
+        <>
         <div className="mt-8 flex gap-1 overflow-x-auto border-b border-[rgba(146,153,166,0.15)]" role="tablist">
           {TABS.map((t) => (
             <button
@@ -291,6 +302,8 @@ export default function AdminPanel() {
             )
           )}
         </div>
+        </>
+        )}
       </main>
 
       <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} />

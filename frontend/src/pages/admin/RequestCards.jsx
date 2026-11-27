@@ -194,6 +194,11 @@ function StageTracker({ q, onUpdate, busy }) {
           Estado da reparação: <span className="text-white normal-case tracking-normal font-medium" data-testid={`admin-stage-label-${q.id}`}>{stageLabel(q.stage)}</span>
         </p>
         <div className="flex items-center gap-3">
+          {q.pickup_notified_at && (
+            <span className="text-xs text-[#4ADE80]" data-testid={`admin-pickup-notified-${q.id}`}>
+              Cliente avisado por email {fmtDate(q.pickup_notified_at)}
+            </span>
+          )}
           {last && <span className="text-xs text-[#9299A6]">Alterado {fmtDate(last.at)}</span>}
           {q.stage && (
             <button type="button" disabled={busy} onClick={() => onUpdate(q, { stage: "none" })} className="text-xs text-[#9299A6] hover:text-[#FF1744] underline-offset-2 hover:underline" data-testid={`admin-stage-clear-${q.id}`}>
@@ -212,6 +217,7 @@ function StageTracker({ q, onUpdate, busy }) {
                 type="button"
                 disabled={busy || active}
                 onClick={() => onUpdate(q, { stage: st.key })}
+                title={st.key === "ready" && !q.pickup_notified_at ? "O cliente recebe um email a avisar que pode levantar o equipamento" : undefined}
                 aria-current={active ? "step" : undefined}
                 className={`w-full h-full flex items-center gap-2 text-left text-xs px-2.5 py-2 rounded-sm border transition-colors ${
                   active

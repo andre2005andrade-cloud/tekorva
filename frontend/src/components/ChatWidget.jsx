@@ -111,10 +111,10 @@ export function ChatWidget() {
             transition={{ duration: 0.2 }}
             role="dialog"
             aria-label={t("chat.title")}
-            className="fixed z-[60] bottom-0 right-0 sm:bottom-24 sm:right-6 w-full sm:w-[380px] h-[85vh] sm:h-[560px] flex flex-col bg-[#11151D] border border-[rgba(146,153,166,0.2)] sm:rounded-sm shadow-2xl"
+            className="fixed z-[60] bottom-0 right-0 sm:bottom-24 sm:right-6 w-full sm:w-[380px] h-[85vh] h-[85dvh] sm:h-[min(560px,calc(100dvh-8rem))] flex flex-col overflow-hidden bg-[#11151D] border border-[rgba(146,153,166,0.2)] sm:rounded-sm shadow-2xl"
             data-testid="chat-panel"
           >
-            <header className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[rgba(146,153,166,0.15)]">
+            <header className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-[rgba(146,153,166,0.15)]">
               <div className="flex items-center gap-3">
                 <LogoMark className="h-6" />
                 <div className="ml-2">
@@ -132,7 +132,7 @@ export function ChatWidget() {
               </div>
             </header>
 
-            <div ref={listRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-3" data-testid="chat-messages" aria-live="polite">
+            <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 space-y-3" data-testid="chat-messages" aria-live="polite">
               <Bubble role="assistant">{t("chat.greeting")}</Bubble>
               {messages.map((m, i) => (
                 <Bubble key={i} role={m.role} testId={`chat-msg-${m.role}-${i}`}>
@@ -155,7 +155,7 @@ export function ChatWidget() {
                 e.preventDefault();
                 send(input);
               }}
-              className="flex items-center gap-2 p-3 border-t border-[rgba(146,153,166,0.15)]"
+              className="shrink-0 flex items-center gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-[rgba(146,153,166,0.15)]"
             >
               <input
                 ref={inputRef}

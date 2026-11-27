@@ -5,7 +5,7 @@ import os
 import time
 import uuid
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -82,6 +82,16 @@ Baseia-te só na informação dada; indica quando a descrição é insuficiente.
 
 STAGE_PT = {"received": "Recebido", "diagnosis": "Em diagnóstico", "waiting_parts": "A aguardar peças",
             "repairing": "Em reparação", "ready": "Pronto para levantamento", "delivered": "Entregue"}
+
+
+INSIGHTS_SYSTEM = """Analisas as perguntas feitas pelos visitantes no chat do website da TEKORVA (assistência informática) para a equipa interna.
+Responde em português de Portugal, texto simples (sem tabelas nem títulos markdown), neste formato:
+Temas mais perguntados:
+1. Tema — nº aproximado de perguntas — exemplo curto de pergunta
+(até 6 temas, do mais para o menos frequente)
+Oportunidades:
+- 2 a 4 sugestões práticas (ex.: informação a acrescentar ao site, serviços muito procurados)
+Baseia-te só nas perguntas fornecidas e não inventes números exatos que não consigas contar."""
 
 
 def _sse(payload: dict) -> str:
@@ -215,6 +225,63 @@ def build_ai(db, get_current_admin, client_ip):
                 "ai_diagnosis": full, "ai_diagnosis_at": datetime.now(timezone.utc).isoformat()}})
 
         return StreamingResponse(_stream(chat_, f"Faz o pré-diagnóstico deste pedido:\n{facts}", save),
+                                 media_type="text/event-stream", headers=SSE_HEADERS)
+
+    @admin.get("/chats")
+    async def list_chats(limit: int = 100):
+        limit = max(1, min(limit, 300))
+        pipeline = [
+            {"$sort": {"created_at": 1}},
+            {"$group": {
+                "_id": "$session_id",
+                "first_at": {"$first": "$created_at"},
+                "last_at": {"$last": "$created_at"},
+                "messages": {"$sum": 1},
+                "questions": {"$sum": {"$cond": [{"$eq": ["$role", "user"]}, 1, 0]}},
+                "first_question": {"$first": {"$cond": [{"$eq": ["$role", "user"]}, "$content", None]}},
+                "lang": {"$first": "$lang"},
+            }},
+            {"$sort": {"last_at": -1}},
+            {"$limit": limit},
+        ]
+        items = []
+        async for g in db.chat_messages.aggregate(pipeline):
+            items.append({"session_id": g["_id"], "first_at": g["first_at"], "last_at": g["last_at"],
+                          "messages": g["messages"], "questions": g["questions"],
+                          "first_question": g["first_question"] or "", "lang": g.get("lang") or "pt"})
+        since = (datetime.now(timezone.utc).replace(microsecond=0) - timedelta(days=30)).isoformat()
+        stats = {
+            "conversations": len(await db.chat_messages.distinct("session_id")),
+            "questions_30d": await db.chat_messages.count_documents({"role": "user", "created_at": {"$gte": since}}),
+        }
+        return {"items": items, "stats": stats}
+
+    @admin.get("/chats/{session_id}")
+    async def get_chat(session_id: str):
+        items = await db.chat_messages.find({"session_id": session_id}, {"_id": 0, "role": 1, "content": 1, "created_at": 1}) \
+            .sort("created_at", 1).limit(500).to_list(500)
+        if not items:
+            raise HTTPException(status_code=404, detail="Conversa não encontrada")
+        return {"messages": items}
+
+    @admin.delete("/chats/{session_id}")
+    async def delete_chat(session_id: str):
+        res = await db.chat_messages.delete_many({"session_id": session_id})
+        return {"deleted": res.deleted_count}
+
+    @admin.post("/chats/insights")
+    async def chat_insights():
+        since = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+        rows = await db.chat_messages.find({"role": "user", "created_at": {"$gte": since}}, {"_id": 0, "content": 1}) \
+            .sort("created_at", -1).limit(300).to_list(300)
+        if not rows:
+            async def empty():
+                yield _sse({"delta": "Ainda não há perguntas no chat nos últimos 30 dias."})
+                yield _sse({"done": True})
+            return StreamingResponse(empty(), media_type="text/event-stream", headers=SSE_HEADERS)
+        questions = "\n".join(f"- {r['content'][:300]}" for r in rows)
+        chat_ = _new_chat(f"insights-{uuid.uuid4()}", INSIGHTS_SYSTEM)
+        return StreamingResponse(_stream(chat_, f"Perguntas dos visitantes ({len(rows)}):\n{questions}"),
                                  media_type="text/event-stream", headers=SSE_HEADERS)
 
     return public, admin
