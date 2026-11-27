@@ -56,6 +56,9 @@ OWNER_EMAIL (recipient — currently delivered@resend.dev TEST address), CONTACT
 - Fix (2026-11-27): chat widget content cut off — panel now uses dynamic viewport height (min(560px, 100dvh-8rem) desktop / 85dvh mobile), overflow-hidden, message list min-h-0 scroll, safe-area padding. Verified 1366x657, 1920x800, 768x1024, 390x664
 - Pickup notice (2026-11-27): when a quote's stage changes to "ready" (only on transition), bilingual email (quote `lang`, now stored on new quotes) sent to customer with equipment, price, ref, contacts/hours; pickup_notified_at stored + shown in tracker; toast in panel
 - Chat inbox (2026-11-27): admin section "Conversas do chat": stats (conversations, questions 30d), conversation list + transcript, delete conversation (RGPD), "O que perguntam mais? (IA)" streamed topic summary of last 30 days. API: GET /api/admin/ai/chats, GET/DELETE /api/admin/ai/chats/{sid}, POST /api/admin/ai/chats/insights
+- Dark/Light mode (2026-11-27): public site toggle (sun/moon in header, desktop + mobile), saved in localStorage `tekorva_theme`, pre-paint script in index.html. Dark = original. Light = blue #1D4ED8 accents, white/soft-blue surfaces, near-black text, black footer (`.tk-dark-island`), dark logo variants `/brand/*-dark.png` (logo keeps brand red). Implemented as CSS remaps in index.css under `html.theme-light` (lib/theme.js, components/ThemeToggle.jsx). Back-office always dark
+- Repair status lookup (2026-11-27): public page /:lang/estado-reparacao (pages/RepairStatus.jsx) — reference (first 8 chars of id, from email) + email → current stage, 6-step timeline, history. POST /api/repair-status (public fields only, 404 on mismatch, 10/min/IP). Footer link + quote success shows reference and link with ?ref=. Tests: backend/tests/test_repair_status.py
+
 
 ## Backlog
 - P0: set real OWNER_EMAIL and contact data
