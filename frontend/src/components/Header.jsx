@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Logo } from "./Logo";
+import { ThemeToggle } from "./ThemeToggle";
 import { useI18n, LANGS } from "../i18n/LanguageContext";
 
 function LangSwitch({ className = "", onChange, idPrefix = "" }) {
@@ -92,6 +93,7 @@ export function Header() {
 
           <div className="hidden lg:flex items-center gap-6">
             <LangSwitch />
+            <ThemeToggle />
             <Link
               to={to("/orcamento")}
               data-testid="nav-quote-button"
@@ -101,9 +103,11 @@ export function Header() {
             </Link>
           </div>
 
+          <div className="lg:hidden flex items-center gap-2">
+          <ThemeToggle idPrefix="mobile-" />
           <button
             type="button"
-            className="lg:hidden text-white p-2 -mr-2"
+            className="text-white p-2 -mr-2"
             onClick={() => setOpen((v) => !v)}
             aria-label="Menu"
             aria-expanded={open}
@@ -111,6 +115,7 @@ export function Header() {
           >
             {open ? <X size={24} /> : <Menu size={24} />}
           </button>
+          </div>
         </div>
       </div>
 

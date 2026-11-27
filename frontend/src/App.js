@@ -9,6 +9,7 @@ import Sobre from "@/pages/Sobre";
 import Contactos from "@/pages/Contactos";
 import Orcamento from "@/pages/Orcamento";
 import Legal from "@/pages/Legal";
+import RepairStatus from "@/pages/RepairStatus";
 import AdminLogin from "@/pages/admin/AdminLogin";
 import AdminPanel from "@/pages/admin/AdminPanel";
 import PrintRequest from "@/pages/admin/PrintRequest";
@@ -50,6 +51,7 @@ function App() {
             <Route path="contactos" element={<Contactos />} />
             <Route path="orcamento" element={<Orcamento />} />
             <Route path="legal/:doc" element={<Legal />} />
+            <Route path="estado-reparacao" element={<RepairStatus />} />
             <Route path="*" element={<Home />} />
           </Route>
         </Routes>

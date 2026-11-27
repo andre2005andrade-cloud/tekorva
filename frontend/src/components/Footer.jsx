@@ -27,6 +27,7 @@ export function Footer({ config }) {
     { key: "about", path: "/sobre" },
     { key: "contact", path: "/contactos" },
     { key: "quote", path: "/orcamento" },
+    { key: "track", path: "/estado-reparacao", label: t("track.nav") },
   ];
 
   const socials = config?.socials || {};
@@ -37,12 +38,12 @@ export function Footer({ config }) {
   ];
 
   return (
-    <footer className="relative border-t border-[rgba(146,153,166,0.15)] bg-[#080A0F]" data-testid="site-footer">
+    <footer className="tk-dark-island relative border-t border-[rgba(146,153,166,0.15)] bg-[#080A0F]" data-testid="site-footer">
       <div className="mx-auto max-w-7xl px-5 sm:px-8 py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
           <div className="lg:col-span-1">
             <div onClick={onLogoTap} className="inline-block cursor-default [-webkit-tap-highlight-color:transparent]" data-testid="footer-logo">
-              <Logo withSlogan />
+              <Logo withSlogan onDark />
             </div>
             <p className="mt-5 text-sm text-[#9299A6] leading-relaxed max-w-xs">
               {t("footer.tagline")}
@@ -78,7 +79,7 @@ export function Footer({ config }) {
                     className="text-sm text-[#9299A6] hover:text-[#FF1744] transition-colors"
                     data-testid={`footer-nav-${item.key}`}
                   >
-                    {t(`nav.${item.key}`)}
+                    {item.label || t(`nav.${item.key}`)}
                   </Link>
                 </li>
               ))}

@@ -15,6 +15,11 @@ export async function sendContact(payload) {
   return data;
 }
 
+export async function checkRepairStatus(payload) {
+  const { data } = await api.post("/repair-status", payload);
+  return data;
+}
+
 export async function sendQuote(formData) {
   const { data } = await api.post("/quote", formData, {
     headers: { "Content-Type": "multipart/form-data" },

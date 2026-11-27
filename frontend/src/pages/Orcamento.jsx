@@ -78,8 +78,8 @@ export default function Orcamento() {
     );
     files.forEach((f) => fd.append("photos", f));
     try {
-      await sendQuote(fd);
-      setDone(true);
+      const res = await sendQuote(fd);
+      setDone(res?.id ? String(res.id).slice(0, 8).toUpperCase() : true);
       setForm(EMPTY);
       setFiles([]);
       toast.success(t("quote.successTitle"));
@@ -113,6 +113,18 @@ export default function Orcamento() {
                 <CheckCircle2 size={56} className="mx-auto text-[#FF1744]" />
                 <h2 className="mt-6 font-head text-3xl font-bold text-white">{t("quote.successTitle")}</h2>
                 <p className="mt-4 text-[#9299A6] max-w-md mx-auto">{t("quote.successText")}</p>
+                {typeof done === "string" && (
+                  <p className="mt-5 text-sm text-[#9299A6]" data-testid="quote-success-reference">
+                    {t("track.reference")}: <span className="font-mono font-semibold text-white">{done}</span>
+                  </p>
+                )}
+                <Link
+                  to={to("/estado-reparacao") + (typeof done === "string" ? `?ref=${done}` : "")}
+                  data-testid="quote-success-track-link"
+                  className="mt-3 block text-sm font-semibold text-[#FF1744] hover:underline"
+                >
+                  {t("track.title")} →
+                </Link>
                 <button
                   onClick={() => setDone(false)}
                   data-testid="quote-new-request"

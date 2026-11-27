@@ -128,3 +128,98 @@ code {
         display: contents !important;
     }
 }
+
+
+/* =====================================================================
+   LIGHT MODE (public site only) — blue / white / soft tones, black details.
+   Dark mode is the original design; these rules remap its colour classes
+   when <html> has .theme-light. .tk-dark-island keeps a black block
+   (footer) inside light mode.
+   ===================================================================== */
+html.theme-light {
+    --tk-bg: #f4f7fc;
+    --tk-surface: #ffffff;
+    --tk-soft: #e8f0fb;
+    --tk-ink: #0b1220;
+    --tk-muted: #475569;
+    --tk-accent: #1d4ed8;
+    --tk-accent-rgb: 29, 78, 216;
+    --tk-line: rgba(15, 23, 42, 0.14);
+    --background: 216 60% 97%;
+    --foreground: 222 49% 8%;
+    --primary: 224 76% 48%;
+    --ring: 224 76% 48%;
+    --border: 214 32% 85%;
+}
+html.theme-light body { background-color: var(--tk-bg); color: var(--tk-ink); }
+html.theme-light ::selection { background: var(--tk-accent); color: #fff; }
+html.theme-light ::-webkit-scrollbar-track { background: var(--tk-bg); }
+html.theme-light ::-webkit-scrollbar-thumb { background: #c7d4e8; }
+html.theme-light ::-webkit-scrollbar-thumb:hover { background: var(--tk-accent); }
+
+/* backgrounds */
+.theme-light .bg-\[\#080A0F\] { background-color: var(--tk-bg); }
+.theme-light .bg-\[\#080A0F\]\/90,
+.theme-light .bg-\[\#080A0F\]\/80 { background-color: rgba(255, 255, 255, 0.9); }
+.theme-light .bg-\[\#11151D\] { background-color: var(--tk-surface); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 12px 32px -18px rgba(15, 23, 42, 0.18); }
+.theme-light .bg-\[\#0B0E14\] { background-color: var(--tk-soft); }
+.theme-light .bg-\[\#FF1744\] { background-color: var(--tk-accent); }
+.theme-light .bg-\[\#FF1744\]\/5 { background-color: rgba(var(--tk-accent-rgb), 0.06); }
+.theme-light .bg-\[\#FF1744\]\/70 { background-color: rgba(var(--tk-accent-rgb), 0.7); }
+.theme-light .bg-\[rgba\(146\2c 153\2c 166\2c 0\.25\)\] { background-color: var(--tk-line); }
+.theme-light .hover\:bg-\[\#D50032\]:hover { background-color: var(--tk-ink); color: #fff; }
+.theme-light .hover\:bg-\[\#FF1744\]:hover { background-color: var(--tk-accent); color: #fff; }
+.theme-light .from-\[\#080A0F\]\/70 { background-image: linear-gradient(to bottom, rgba(244, 247, 252, 0.8), rgba(244, 247, 252, 0.9), #f4f7fc); }
+
+/* text */
+.theme-light .text-white { color: var(--tk-ink); }
+.theme-light .text-white\/90 { color: #1e293b; }
+.theme-light .text-\[\#E5E7EB\] { color: var(--tk-ink); }
+.theme-light .text-\[\#9299A6\] { color: var(--tk-muted); }
+.theme-light .text-\[\#2A2F3A\] { color: #cbd5e1; }
+.theme-light .text-\[\#FF1744\] { color: var(--tk-accent); }
+.theme-light .hover\:text-white:hover { color: var(--tk-ink); }
+.theme-light .hover\:text-\[\#FF1744\]:hover { color: var(--tk-accent); }
+.theme-light .placeholder-\[\#5c6470\]::placeholder { color: #94a3b8; }
+/* white text stays white on filled accent buttons / hovered accent tiles */
+.theme-light .bg-\[\#FF1744\].text-white,
+.theme-light .bg-\[\#FF1744\] .text-white,
+.theme-light .hover\:bg-\[\#FF1744\]:hover .text-white,
+.theme-light .group:hover .group-hover\:text-white { color: #fff; }
+
+/* borders */
+.theme-light [class*="border-[rgba(146,153,166"] { border-color: var(--tk-line); }
+.theme-light .border-\[\#FF1744\] { border-color: var(--tk-accent); }
+.theme-light .border-\[\#FF1744\]\/20 { border-color: rgba(var(--tk-accent-rgb), 0.2); }
+.theme-light .border-\[\#FF1744\]\/30 { border-color: rgba(var(--tk-accent-rgb), 0.3); }
+.theme-light .border-\[\#FF1744\]\/40,
+.theme-light .border-\[\#FF1744\]\/50 { border-color: rgba(var(--tk-accent-rgb), 0.45); }
+.theme-light .hover\:border-\[\#FF1744\]:hover,
+.theme-light .focus\:border-\[\#FF1744\]:focus,
+.theme-light .hover\:border-\[\#FF1744\]\/40:hover,
+.theme-light .group:hover .group-hover\:border-\[\#FF1744\]\/50 { border-color: var(--tk-accent); }
+
+/* decorative */
+.theme-light .circuit-grid {
+    background-image:
+        linear-gradient(rgba(29, 78, 216, 0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(29, 78, 216, 0.07) 1px, transparent 1px);
+}
+.theme-light .glow-red { box-shadow: 0 0 0 1px rgba(29, 78, 216, 0.25), 0 10px 30px -12px rgba(29, 78, 216, 0.55); }
+.theme-light svg [fill="#FF1744"] { fill: var(--tk-accent); }
+.theme-light svg [stroke="#9299A6"] { stroke: #64748b; }
+
+/* black island (footer) inside light mode */
+.theme-light .tk-dark-island { background-color: #0b1220; color: #fff; }
+.theme-light .tk-dark-island .text-white { color: #fff; }
+.theme-light .tk-dark-island .text-\[\#9299A6\] { color: #a3b0c2; }
+.theme-light .tk-dark-island .text-\[\#FF1744\],
+.theme-light .tk-dark-island .hover\:text-\[\#FF1744\]:hover { color: #60a5fa; }
+.theme-light .tk-dark-island .hover\:text-white:hover { color: #fff; }
+.theme-light .tk-dark-island [class*="border-[rgba(146,153,166"] { border-color: rgba(163, 176, 194, 0.22); }
+.theme-light .tk-dark-island .hover\:border-\[\#FF1744\]:hover { border-color: #60a5fa; }
+.theme-light .tk-dark-island .bg-\[\#FF1744\]\/70 { background-color: #3b82f6; }
+.theme-light .tk-dark-island svg [fill="#FF1744"] { fill: #3b82f6; }
+/* brand logo keeps its own red */
+html.theme-light svg.tk-brand [fill="#FF1744"] { fill: #ff1744; }
+.theme-light .tk-brand-line.bg-\[\#FF1744\]\/70 { background-color: rgba(255, 23, 68, 0.7); }

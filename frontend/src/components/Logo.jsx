@@ -1,16 +1,17 @@
 import React from "react";
+import { useTheme } from "../lib/theme";
 
-const MARK = "/brand/tekorva-mark.png";
-const WORDMARK = "/brand/tekorva-wordmark.png";
+const asset = (name, theme) => `/brand/${name}${theme === "light" ? "-dark" : ""}.png`;
 
 // TEKORVA brand: TK mark + wordmark from the official logo, with the
 // signature animated red squares dispersing from the K.
-export function LogoMark({ className = "h-8" }) {
+export function LogoMark({ className = "h-8", onDark = false }) {
+  const { theme } = useTheme();
   return (
     <span className={`relative inline-flex items-center ${className}`}>
-      <img src={MARK} alt="" aria-hidden="true" className="h-full w-auto" />
+      <img src={asset("tekorva-mark", onDark ? "dark" : theme)} alt="" aria-hidden="true" className="h-full w-auto" />
       <svg
-        className="absolute -right-3 top-0 h-full w-4 overflow-visible"
+        className="tk-brand absolute -right-3 top-0 h-full w-4 overflow-visible"
         viewBox="0 0 16 32"
         aria-hidden="true"
       >
@@ -22,13 +23,15 @@ export function LogoMark({ className = "h-8" }) {
   );
 }
 
-export function Logo({ withSlogan = false }) {
+export function Logo({ withSlogan = false, onDark = false }) {
+  const { theme } = useTheme();
+  const shade = onDark ? "dark" : theme;
   return (
     <div className="flex items-center gap-5 select-none" data-testid="brand-logo">
-      <LogoMark className="h-8" />
-      <span className="h-7 w-px bg-[#FF1744]/70" aria-hidden="true" />
+      <LogoMark className="h-8" onDark={onDark} />
+      <span className="tk-brand-line h-7 w-px bg-[#FF1744]/70" aria-hidden="true" />
       <div className="leading-none">
-        <img src={WORDMARK} alt="TEKORVA" className="h-[15px] w-auto" />
+        <img src={asset("tekorva-wordmark", shade)} alt="TEKORVA" className="h-[15px] w-auto" />
         {withSlogan && (
           <span className="block text-[9px] uppercase tracking-[0.32em] text-[#9299A6] mt-2">
             Technology Solutions

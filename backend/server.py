@@ -471,6 +471,48 @@ async def create_quote(
     return {"status": "success", "id": quote_id}
 
 
+# Public repair lookup: customer gives the reference from their email + their email.
+_LOOKUP: dict[str, list[float]] = {}
+
+
+class RepairLookup(BaseModel):
+    reference: str = Field(min_length=6, max_length=40)
+    email: EmailStr
+
+
+@api_router.post("/repair-status")
+async def repair_status(payload: RepairLookup, request: Request):
+    ip = client_ip(request)
+    now = time.time()
+    hits = [t for t in _LOOKUP.get(ip, []) if now - t < _RATE_WINDOW]
+    if len(hits) >= 10:
+        raise HTTPException(status_code=429, detail="too_many")
+    _LOOKUP[ip] = [*hits, now]
+
+    ref = re.sub(r"[^0-9a-f-]", "", payload.reference.strip().lower().lstrip("#"))
+    if len(ref) < 6:
+        raise HTTPException(status_code=404, detail="not_found")
+    doc = await db.quotes.find_one(
+        {"id": {"$regex": f"^{re.escape(ref)}"},
+         "email": {"$regex": f"^{re.escape(str(payload.email).strip())}$", "$options": "i"}},
+        {"_id": 0, "id": 1, "equipment": 1, "brand_model": 1, "service_type": 1,
+         "stage": 1, "stage_history": 1, "created_at": 1},
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="not_found")
+    created = doc.get("created_at")
+    return {
+        "reference": doc["id"][:8].upper(),
+        "equipment": doc.get("equipment") or "",
+        "brand_model": doc.get("brand_model") or "",
+        "service_type": doc.get("service_type") or "",
+        "stage": doc.get("stage") or None,
+        "stage_history": [h for h in (doc.get("stage_history") or []) if h.get("stage")],
+        "created_at": created.isoformat() if isinstance(created, datetime) else created,
+    }
+
+
+
 # ---------------------------------------------------------------------------
 # Admin (private requests panel)
 # ---------------------------------------------------------------------------

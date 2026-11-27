@@ -7,6 +7,7 @@ import { ChatWidget } from "./ChatWidget";
 import { LanguageProvider } from "../i18n/LanguageContext";
 import { getConfig } from "../lib/api";
 import { hasAdminSession, endAdminSession } from "../lib/adminSession";
+import { ThemeContext, useThemeState } from "../lib/theme";
 
 function ScrollManager() {
   const { pathname, hash } = useLocation();
@@ -49,8 +50,10 @@ function AdminAutoLogout() {
 
 export function Layout() {
   const { data: config } = useQuery({ queryKey: ["config"], queryFn: getConfig });
+  const themeState = useThemeState();
 
   return (
+    <ThemeContext.Provider value={themeState}>
     <LanguageProvider>
       <ScrollManager />
       <AdminShortcut />
@@ -64,5 +67,6 @@ export function Layout() {
         <ChatWidget />
       </div>
     </LanguageProvider>
+    </ThemeContext.Provider>
   );
 }
