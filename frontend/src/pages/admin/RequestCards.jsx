@@ -194,9 +194,9 @@ function StageTracker({ q, onUpdate, busy }) {
           Estado da reparação: <span className="text-white normal-case tracking-normal font-medium" data-testid={`admin-stage-label-${q.id}`}>{stageLabel(q.stage)}</span>
         </p>
         <div className="flex items-center gap-3">
-          {q.pickup_notified_at && (
-            <span className="text-xs text-[#4ADE80]" data-testid={`admin-pickup-notified-${q.id}`}>
-              Cliente avisado por email {fmtDate(q.pickup_notified_at)}
+          {(q.last_notice || q.pickup_notified_at) && (
+            <span className="text-xs text-[#4ADE80]" data-testid={`admin-stage-notified-${q.id}`}>
+              Cliente avisado por email{q.last_notice ? ` (${stageLabel(q.last_notice.stage)})` : ""} {fmtDate(q.last_notice?.at || q.pickup_notified_at)}
             </span>
           )}
           {last && <span className="text-xs text-[#9299A6]">Alterado {fmtDate(last.at)}</span>}
@@ -217,7 +217,7 @@ function StageTracker({ q, onUpdate, busy }) {
                 type="button"
                 disabled={busy || active}
                 onClick={() => onUpdate(q, { stage: st.key })}
-                title={st.key === "ready" && !q.pickup_notified_at ? "O cliente recebe um email a avisar que pode levantar o equipamento" : undefined}
+                title="O cliente recebe um email com o novo estado"
                 aria-current={active ? "step" : undefined}
                 className={`w-full h-full flex items-center gap-2 text-left text-xs px-2.5 py-2 rounded-sm border transition-colors ${
                   active
@@ -237,6 +237,15 @@ function StageTracker({ q, onUpdate, busy }) {
           );
         })}
       </ol>
+      {q.rating && (
+        <div className="mt-4 rounded-sm border border-[rgba(146,153,166,0.2)] bg-[#080A0F] p-3" data-testid={`admin-rating-${q.id}`}>
+          <p className="text-xs text-[#9299A6]">
+            Avaliação do cliente <span className="ml-1 text-sm font-semibold text-[#FFC107]" aria-label={`${q.rating.stars} de 5`}>{"★".repeat(q.rating.stars)}<span className="text-[#2A2F3A]">{"★".repeat(5 - q.rating.stars)}</span></span>
+            <span className="ml-2">{fmtDate(q.rating.at)}</span>
+          </p>
+          {q.rating.comment && <p className="mt-1.5 text-sm text-[#C9CDD4] italic whitespace-pre-wrap">“{q.rating.comment}”</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -253,6 +262,11 @@ export function QuoteCard({ q, onUpdate, onPhoto, busy }) {
       {q.stage && (
         <span className="text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-sm border border-[#FF1744]/40 text-white" data-testid={`admin-quote-stage-badge-${q.id}`}>
           {stageLabel(q.stage)}
+        </span>
+      )}
+      {q.rating && (
+        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-sm border border-[#FFC107]/40 text-[#FFC107]" data-testid={`admin-quote-rating-badge-${q.id}`}>
+          ★ {q.rating.stars}/5
         </span>
       )}
     </>

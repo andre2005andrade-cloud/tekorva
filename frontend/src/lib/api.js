@@ -20,6 +20,11 @@ export async function checkRepairStatus(payload) {
   return data;
 }
 
+export async function rateRepair(payload) {
+  const { data } = await api.post("/repair-status/rating", payload);
+  return data;
+}
+
 export async function sendQuote(formData) {
   const { data } = await api.post("/quote", formData, {
     headers: { "Content-Type": "multipart/form-data" },

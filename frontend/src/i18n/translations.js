@@ -182,6 +182,16 @@ export const translations = {
       readyNote: "O teu equipamento está pronto. Contacta-nos para combinar o levantamento.",
       another: "Consultar outro pedido",
       help: "Dúvidas? Fala connosco",
+      rate: {
+        title: "Como correu?",
+        subtitle: "Avalia o nosso serviço — a tua opinião ajuda-nos a melhorar.",
+        comment: "Comentário (opcional)",
+        submit: "Enviar avaliação",
+        sending: "A enviar...",
+        pick: "Escolhe de 1 a 5 estrelas.",
+        thanks: "Obrigado pela tua avaliação!",
+        already: "Este pedido já foi avaliado.",
+      },
       stages: {
         received: "Recebido",
         diagnosis: "Em diagnóstico",
@@ -386,6 +396,16 @@ export const translations = {
       readyNote: "Your device is ready. Contact us to arrange pickup.",
       another: "Check another request",
       help: "Questions? Talk to us",
+      rate: {
+        title: "How did it go?",
+        subtitle: "Rate our service — your feedback helps us improve.",
+        comment: "Comment (optional)",
+        submit: "Send rating",
+        sending: "Sending...",
+        pick: "Choose from 1 to 5 stars.",
+        thanks: "Thank you for your rating!",
+        already: "This request has already been rated.",
+      },
       stages: {
         received: "Received",
         diagnosis: "In diagnosis",

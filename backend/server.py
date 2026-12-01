@@ -11,7 +11,7 @@ from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 from html import escape
 from html.parser import HTMLParser
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlencode
 
 import base64
 import io
@@ -195,52 +195,114 @@ def _brand_header() -> str:
             '<p style="font-size:10px;letter-spacing:4px;color:#9299A6;margin:0 0 28px">TECHNOLOGY SOLUTIONS</p>')
 
 
-PICKUP_TEXT = {
-    "pt": {"subject": "O teu equipamento está pronto para levantamento — TEKORVA",
-           "body": "Boas notícias! A intervenção no teu equipamento está concluída e já o podes levantar.",
-           "contact": "Contacta-nos para combinar o levantamento:",
+# Public site address used for buttons in emails: the https origin the request came
+# from (the live site / preview), or PUBLIC_SITE_URL when set. None -> no button.
+def site_url(request: Request) -> Optional[str]:
+    configured = os.environ.get("PUBLIC_SITE_URL", "").strip().rstrip("/")
+    if configured.startswith("https://"):
+        return configured
+    origin = (request.headers.get("origin") or "").strip().rstrip("/")
+    parsed = urlparse(origin)
+    if parsed.scheme == "https" and parsed.hostname and _host_ok(parsed.hostname) and not parsed.path:
+        return origin
+    return None
+
+
+TRACK_TEXT = {"pt": {"track": "Acompanhar a reparação", "rate": "Avaliar o serviço"},
+              "en": {"track": "Follow your repair", "rate": "Rate our service"}}
+
+
+def _track_link(site: str, lang: str, ref_id: str, email: str, anchor: str = "") -> str:
+    query = urlencode({"ref": ref_id[:8].upper(), "email": email})
+    return f"{site}/{lang}/estado-reparacao?{query}{anchor}"
+
+
+def _button(href: str, label: str) -> str:
+    return (f'<table role="presentation" style="margin:24px 0 0"><tr><td style="background:#FF1744;border-radius:2px">'
+            f'<a href="{escape(href)}" style="display:inline-block;padding:13px 26px;color:#FFFFFF;font-weight:bold;'
+            f'font-size:14px;text-decoration:none;font-family:Arial,sans-serif">{escape(label)}</a></td></tr></table>')
+
+
+STAGE_NAMES = {
+    "pt": {"received": "Recebido", "diagnosis": "Em diagnóstico", "waiting_parts": "A aguardar peças",
+           "repairing": "Em reparação", "ready": "Pronto para levantamento", "delivered": "Entregue"},
+    "en": {"received": "Received", "diagnosis": "In diagnosis", "waiting_parts": "Waiting for parts",
+           "repairing": "Being repaired", "ready": "Ready for pickup", "delivered": "Delivered"},
+}
+STAGE_BODY = {
+    "pt": {
+        "received": "O teu equipamento deu entrada na nossa oficina. Vamos começar a analisá-lo em breve.",
+        "diagnosis": "Estamos a fazer o diagnóstico do teu equipamento para identificar a causa do problema.",
+        "waiting_parts": "Estamos a aguardar a chegada das peças necessárias para a reparação. Avisamos-te assim que avançarmos.",
+        "repairing": "A reparação do teu equipamento está em curso.",
+        "ready": "Boas notícias! A intervenção no teu equipamento está concluída e já o podes levantar.",
+        "delivered": "O teu equipamento foi entregue. Obrigado por confiares na TEKORVA! Se puderes, deixa-nos a tua avaliação — ajuda-nos a melhorar.",
+    },
+    "en": {
+        "received": "Your device has been checked in at our workshop. We'll start reviewing it shortly.",
+        "diagnosis": "We're diagnosing your device to find the cause of the problem.",
+        "waiting_parts": "We're waiting for the parts needed for the repair. We'll let you know as soon as we move forward.",
+        "repairing": "The repair of your device is under way.",
+        "ready": "Good news! The work on your device is complete and it is ready to be collected.",
+        "delivered": "Your device has been delivered. Thank you for trusting TEKORVA! If you can, leave us a rating — it helps us improve.",
+    },
+}
+STAGE_TEXT = {
+    "pt": {"subject": "Atualização da tua reparação: {stage} — TEKORVA",
+           "ready_subject": "O teu equipamento está pronto para levantamento — TEKORVA",
+           "status": "Estado atual", "contact": "Contacta-nos para combinar o levantamento:",
            "equipment": "Equipamento", "price": "Valor orçamentado",
-           "reason": "porque o estado do teu pedido de reparação foi atualizado para \"Pronto para levantamento\""},
-    "en": {"subject": "Your device is ready for pickup — TEKORVA",
-           "body": "Good news! The work on your device is complete and it is ready to be collected.",
-           "contact": "Get in touch to arrange the pickup:",
+           "reason": "porque o estado do teu pedido de reparação foi atualizado para \"{stage}\""},
+    "en": {"subject": "Repair update: {stage} — TEKORVA",
+           "ready_subject": "Your device is ready for pickup — TEKORVA",
+           "status": "Current status", "contact": "Get in touch to arrange the pickup:",
            "equipment": "Device", "price": "Quoted amount",
-           "reason": "because your repair request status was updated to \"Ready for pickup\""},
+           "reason": "because your repair request status was updated to \"{stage}\""},
 }
 
 
-async def send_pickup_notice(doc: dict) -> bool:
+async def send_stage_notice(doc: dict, site: Optional[str]) -> bool:
+    stage = doc.get("stage")
     lang = doc.get("lang") if doc.get("lang") in ("pt", "en") else "pt"
-    c, k = PICKUP_TEXT[lang], COMMON_TEXT[lang]
+    c, k = STAGE_TEXT[lang], COMMON_TEXT[lang]
+    stage_name = STAGE_NAMES[lang][stage]
     equipment = " ".join(x for x in (doc.get("equipment"), doc.get("brand_model")) if x) or doc.get("service_type", "")
-    rows = f'<strong style="color:#FFFFFF">{escape(c["equipment"])}:</strong> {escape(equipment)}<br>'
-    if doc.get("quoted_price") is not None:
+    rows = (f'<strong style="color:#FFFFFF">{escape(c["status"])}:</strong> {escape(stage_name)}<br>'
+            f'<strong style="color:#FFFFFF">{escape(c["equipment"])}:</strong> {escape(equipment)}<br>')
+    if stage == "ready" and doc.get("quoted_price") is not None:
         price = f'{doc["quoted_price"]:,.2f}'.replace(",", " ").replace(".", ",") + " €"
         rows += f'<strong style="color:#FFFFFF">{escape(c["price"])}:</strong> {escape(price)}<br>'
     rows += f'<strong style="color:#FFFFFF">{escape(k["ref"])}:</strong> {escape(doc["id"][:8].upper())}'
     hours = os.environ.get("CONTACT_HOURS_EN" if lang == "en" else "CONTACT_HOURS_PT", "")
     contact_lines = "<br>".join(escape(x) for x in (os.environ.get("CONTACT_PHONE", ""), os.environ.get("CONTACT_EMAIL", ""),
                                                      os.environ.get("CONTACT_LOCATION", ""), hours) if x)
+    contact_block = (f'<p style="color:#C9CDD4;line-height:1.6;margin:20px 0 6px">{escape(c["contact"])}</p>'
+                     f'<p style="color:#FFFFFF;line-height:1.6;margin:0">{contact_lines}</p>') if stage == "ready" else ""
+    button = ""
+    if site:
+        button = (_button(_track_link(site, lang, doc["id"], doc["email"], "#avaliar"), TRACK_TEXT[lang]["rate"])
+                  if stage == "delivered" else _button(_track_link(site, lang, doc["id"], doc["email"]), TRACK_TEXT[lang]["track"]))
     html = (
         f'<table role="presentation" width="100%" style="background:#080A0F"><tr><td style="padding:32px;font-family:Arial,sans-serif;color:#FFFFFF">'
         f'{_brand_header()}'
         f'<p style="margin:0 0 12px">{escape(k["hello"].format(name=doc.get("name", "")))}</p>'
-        f'<p style="color:#C9CDD4;line-height:1.6;margin:0 0 20px">{escape(c["body"])}</p>'
+        f'<p style="color:#C9CDD4;line-height:1.6;margin:0 0 20px">{escape(STAGE_BODY[lang][stage])}</p>'
         f'<table role="presentation" style="border:1px solid #2A2F3A;border-left:3px solid #FF1744;background:#11151D;width:100%"><tr><td style="padding:16px;font-size:14px;color:#C9CDD4">{rows}</td></tr></table>'
-        f'<p style="color:#C9CDD4;line-height:1.6;margin:20px 0 6px">{escape(c["contact"])}</p>'
-        f'<p style="color:#FFFFFF;line-height:1.6;margin:0">{contact_lines}</p>'
-        f'<p style="font-size:12px;color:#9299A6;margin-top:28px;line-height:1.5">{escape(k["footer"].format(brand=EMAIL_FROM_NAME, reason=c["reason"]))}</p>'
+        f'{contact_block}{button}'
+        f'<p style="font-size:12px;color:#9299A6;margin-top:28px;line-height:1.5">{escape(k["footer"].format(brand=EMAIL_FROM_NAME, reason=c["reason"].format(stage=stage_name)))}</p>'
         f'</td></tr></table>'
     )
+    subject = c["ready_subject"] if stage == "ready" else c["subject"].format(stage=stage_name)
     try:
-        await send_email(to=doc["email"], subject=c["subject"], html=html, reply_to=os.environ.get("CONTACT_EMAIL") or None)
+        await send_email(to=doc["email"], subject=subject, html=html, reply_to=os.environ.get("CONTACT_EMAIL") or None)
         return True
     except Exception as exc:
-        logger.warning("Pickup notice failed for %s: %s", doc.get("id"), exc)
+        logger.warning("Stage notice (%s) failed for %s: %s", stage, doc.get("id"), exc)
         return False
 
 
-async def send_confirmation(*, kind: str, to: str, name: str, ref_id: str, lang: str, service: str = "") -> None:
+async def send_confirmation(*, kind: str, to: str, name: str, ref_id: str, lang: str, service: str = "",
+                            site: Optional[str] = None) -> None:
     lang = lang if lang in ("pt", "en") else "pt"
     c, k = CONFIRM_TEXT[kind][lang], COMMON_TEXT[lang]
     service_line = (f'<strong style="color:#FFFFFF">{escape(k["service"])}:</strong> {escape(service)}<br>'
@@ -254,6 +316,7 @@ async def send_confirmation(*, kind: str, to: str, name: str, ref_id: str, lang:
         f'{service_line}'
         f'<strong style="color:#FFFFFF">{escape(k["ref"])}:</strong> {escape(ref_id[:8].upper())}'
         f'</td></tr></table>'
+        f'{_button(_track_link(site, lang, ref_id, to), TRACK_TEXT[lang]["track"]) if kind == "quote" and site else ""}'
         f'<p style="font-size:12px;color:#9299A6;margin-top:28px;line-height:1.5">{escape(k["footer"].format(brand=EMAIL_FROM_NAME, reason=c["reason"]))}</p>'
         f'</td></tr></table>'
     )
@@ -467,7 +530,7 @@ async def create_quote(
     await send_email(to=OWNER_EMAIL, subject=f"[TEKORVA] Pedido de orçamento — {name}",
                      html=html, reply_to=email, attachments=attachments)
     await send_confirmation(kind="quote", to=email, name=name.strip(), ref_id=quote_id, lang=lang,
-                            service=service_label or service_type)
+                            service=service_label or service_type, site=site_url(request))
     return {"status": "success", "id": quote_id}
 
 
@@ -482,6 +545,10 @@ class RepairLookup(BaseModel):
 
 @api_router.post("/repair-status")
 async def repair_status(payload: RepairLookup, request: Request):
+    return _public_repair(await _find_customer_quote(payload, request))
+
+
+async def _find_customer_quote(payload: RepairLookup, request: Request) -> dict:
     ip = client_ip(request)
     now = time.time()
     hits = [t for t in _LOOKUP.get(ip, []) if now - t < _RATE_WINDOW]
@@ -496,11 +563,16 @@ async def repair_status(payload: RepairLookup, request: Request):
         {"id": {"$regex": f"^{re.escape(ref)}"},
          "email": {"$regex": f"^{re.escape(str(payload.email).strip())}$", "$options": "i"}},
         {"_id": 0, "id": 1, "equipment": 1, "brand_model": 1, "service_type": 1,
-         "stage": 1, "stage_history": 1, "created_at": 1},
+         "stage": 1, "stage_history": 1, "created_at": 1, "rating": 1},
     )
     if not doc:
         raise HTTPException(status_code=404, detail="not_found")
+    return doc
+
+
+def _public_repair(doc: dict) -> dict:
     created = doc.get("created_at")
+    rating = doc.get("rating") or None
     return {
         "reference": doc["id"][:8].upper(),
         "equipment": doc.get("equipment") or "",
@@ -509,7 +581,28 @@ async def repair_status(payload: RepairLookup, request: Request):
         "stage": doc.get("stage") or None,
         "stage_history": [h for h in (doc.get("stage_history") or []) if h.get("stage")],
         "created_at": created.isoformat() if isinstance(created, datetime) else created,
+        "rating": {"stars": rating["stars"], "comment": rating.get("comment", ""), "at": rating.get("at")} if rating else None,
     }
+
+
+class RepairRating(RepairLookup):
+    stars: int = Field(ge=1, le=5)
+    comment: str = Field(default="", max_length=1000)
+
+
+@api_router.post("/repair-status/rating")
+async def rate_repair(payload: RepairRating, request: Request):
+    doc = await _find_customer_quote(payload, request)
+    if doc.get("stage") != "delivered":
+        raise HTTPException(status_code=409, detail="not_delivered")
+    if doc.get("rating"):
+        raise HTTPException(status_code=409, detail="already_rated")
+    rating = {"stars": payload.stars, "comment": payload.comment.strip(), "at": datetime.now(timezone.utc).isoformat()}
+    res = await db.quotes.update_one({"id": doc["id"], "rating": {"$exists": False}}, {"$set": {"rating": rating}})
+    if res.modified_count == 0:
+        raise HTTPException(status_code=409, detail="already_rated")
+    doc["rating"] = rating
+    return _public_repair(doc)
 
 
 
@@ -569,7 +662,7 @@ async def _list_requests(collection: str, status: Optional[str], limit: int, q: 
             "matches": len(items) if term else None}
 
 
-async def _update_request(collection: str, item_id: str, payload: RequestUpdate) -> dict:
+async def _update_request(collection: str, item_id: str, payload: RequestUpdate, site: Optional[str] = None) -> dict:
     changes: dict = {}
     if payload.status is not None:
         changes["status"] = payload.status
@@ -598,12 +691,17 @@ async def _update_request(collection: str, item_id: str, payload: RequestUpdate)
         raise HTTPException(status_code=404, detail=ADMIN_COLLECTIONS[collection])
     doc = await db[collection].find_one({"id": item_id}, {"_id": 0})
     notified = None
-    if collection == "quotes" and changes.get("stage") == "ready" and (before or {}).get("stage") != "ready":
-        notified = await send_pickup_notice(doc)
+    new_stage = changes.get("stage")
+    if collection == "quotes" and new_stage and (before or {}).get("stage") != new_stage:
+        notified = await send_stage_notice(doc, site)
         if notified:
-            await db.quotes.update_one({"id": item_id}, {"$set": {"pickup_notified_at": datetime.now(timezone.utc).isoformat()}})
-            doc["pickup_notified_at"] = datetime.now(timezone.utc).isoformat()
-    doc["pickup_notified"] = notified
+            now = datetime.now(timezone.utc).isoformat()
+            extra = {"last_notice": {"stage": new_stage, "at": now}}
+            if new_stage == "ready":
+                extra["pickup_notified_at"] = now
+            await db.quotes.update_one({"id": item_id}, {"$set": extra})
+            doc.update(extra)
+    doc["stage_notified"] = notified
     return doc
 
 
@@ -615,8 +713,8 @@ async def list_quotes(status: Optional[str] = Query(None, pattern="^(new|answere
 
 
 @admin_router.patch("/quotes/{quote_id}")
-async def update_quote(quote_id: str, payload: RequestUpdate):
-    return await _update_request("quotes", quote_id, payload)
+async def update_quote(quote_id: str, payload: RequestUpdate, request: Request):
+    return await _update_request("quotes", quote_id, payload, site_url(request))
 
 
 @admin_router.get("/contacts")

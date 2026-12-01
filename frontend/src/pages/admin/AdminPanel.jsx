@@ -108,8 +108,8 @@ export default function AdminPanel() {
     setBusyId(item.id);
     try {
       const saved = await updateRequest(section, item.id, changes);
-      if (saved.pickup_notified === true) toast.success(`${item.name} foi avisado por email de que o equipamento está pronto`);
-      if (saved.pickup_notified === false) toast.error("Não foi possível enviar o aviso de levantamento por email.");
+      if (saved.stage_notified === true) toast.success(`${item.name} foi avisado por email: ${stageLabel(saved.stage)}`);
+      if (saved.stage_notified === false) toast.error("Não foi possível enviar o email de atualização ao cliente.");
       if (changes.status) toast.success(changes.status === "answered" ? "Marcado como respondido" : "Reaberto");
       else if (changes.stage) toast.success(changes.stage === "none" ? "Estado da reparação removido" : `Estado: ${stageLabel(changes.stage)}`);
       else toast.success("Notas guardadas");
