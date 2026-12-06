@@ -15,7 +15,7 @@ from openai import AsyncOpenAI
 
 logger = logging.getLogger(__name__)
 
-MODEL = "gpt-5.5"
+MODEL = "gpt-6.1-terra"
 HISTORY_LIMIT = 20
 
 SERVICES_PT = """- Reparação de Hardware: computadores desktop, portáteis, diagnóstico de avarias, impressoras, diagnóstico e manutenção de UPS, reparação e substituição de ecrãs e monitores.
@@ -109,8 +109,8 @@ def _new_chat(session_id: str, system: str, initial: Optional[list] = None) -> d
 async def _stream(chat: dict, text: str, on_done=None):
     """Yield SSE events for a streamed completion; call on_done(full_text) at the end."""
     full = ""
+    client = AsyncOpenAI(api_key=os.environ["OPENAI_API_KEY"])
     try:
-        client = AsyncOpenAI(api_key=os.environ["OPENAI_API_KEY"])
         response_stream = await client.responses.create(
             model=MODEL,
             instructions=chat["system"],
@@ -129,6 +129,8 @@ async def _stream(chat: dict, text: str, on_done=None):
     except Exception as exc:  # surface a clean error to the client
         logger.error("OpenAI stream failed: %s", exc)
         yield _sse({"error": "unavailable"})
+    finally:
+        await client.close()
 
 
 class ChatInput(BaseModel):
