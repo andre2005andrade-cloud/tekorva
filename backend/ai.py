@@ -1,5 +1,5 @@
-"""TEKORVA AI features (OpenAI via emergentintegrations): public chat assistant,
-admin reply drafts and admin pre-diagnosis. All responses are streamed (SSE)."""
+"""TEKORVA AI features powered by the official OpenAI Python SDK.
+Public chat assistant, admin reply drafts and pre-diagnosis; responses stream via SSE."""
 import json
 import os
 import time
@@ -11,11 +11,11 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from emergentintegrations.llm.chat import LlmChat, UserMessage, TextDelta, StreamDone
+from openai import AsyncOpenAI
 
 logger = logging.getLogger(__name__)
 
-MODEL = ("openai", "gpt-5.6-terra")
+MODEL = "gpt-5.5"
 HISTORY_LIMIT = 20
 
 SERVICES_PT = """- Reparação de Hardware: computadores desktop, portáteis, diagnóstico de avarias, impressoras, diagnóstico e manutenção de UPS, reparação e substituição de ecrãs e monitores.
@@ -101,28 +101,34 @@ def _sse(payload: dict) -> str:
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 
-async def _stream(chat: LlmChat, text: str, on_done=None):
+def _new_chat(session_id: str, system: str, initial: Optional[list] = None) -> dict:
+    """Build the conversation context used by the OpenAI Responses API."""
+    return {"system": system, "history": initial or []}
+
+
+async def _stream(chat: dict, text: str, on_done=None):
     """Yield SSE events for a streamed completion; call on_done(full_text) at the end."""
     full = ""
     try:
-        async for ev in chat.stream_message(UserMessage(text=text)):
-            if isinstance(ev, TextDelta):
-                full += ev.content
-                yield _sse({"delta": ev.content})
-            elif isinstance(ev, StreamDone):
-                break
+        client = AsyncOpenAI(api_key=os.environ["OPENAI_API_KEY"])
+        response_stream = await client.responses.create(
+            model=MODEL,
+            instructions=chat["system"],
+            input=chat["history"] + [{"role": "user", "content": text}],
+            stream=True,
+        )
+        async for event in response_stream:
+            if event.type == "response.output_text.delta":
+                full += event.delta
+                yield _sse({"delta": event.delta})
+            elif event.type == "error":
+                raise RuntimeError(getattr(event, "message", "OpenAI stream error"))
         if on_done:
             await on_done(full)
         yield _sse({"done": True})
     except Exception as exc:  # surface a clean error to the client
-        logger.error("AI stream failed: %s", exc)
+        logger.error("OpenAI stream failed: %s", exc)
         yield _sse({"error": "unavailable"})
-
-
-def _new_chat(session_id: str, system: str, initial: Optional[list] = None) -> LlmChat:
-    messages = [{"role": "system", "content": system}] + (initial or [])
-    return LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=session_id,
-                   system_message=system, initial_messages=messages).with_model(*MODEL)
 
 
 class ChatInput(BaseModel):
