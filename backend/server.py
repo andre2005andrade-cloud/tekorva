@@ -41,10 +41,11 @@ logger = logging.getLogger(__name__)
 LISBON = ZoneInfo("Europe/Lisbon")
 
 # ---------------------------------------------------------------------------
-# Email (Emergent managed Resend) — see RESEND playbook
+# Email (Resend)
 # ---------------------------------------------------------------------------
-EMAIL_BASE_URL = "https://integrations.emergentagent.com"
-EMAIL_KEY = os.environ["EMERGENT_EMAIL_KEY"]
+RESEND_API_URL = "https://api.resend.com/emails"
+RESEND_API_KEY = os.environ["RESEND_API_KEY"]
+RESEND_FROM_EMAIL = os.environ["RESEND_FROM_EMAIL"]
 EMAIL_FROM_NAME = os.environ["EMAIL_FROM_NAME"]
 OWNER_EMAIL = os.environ["OWNER_EMAIL"]  # server-side recipient, never from caller
 
@@ -123,34 +124,34 @@ def _assert_safe_email(subject: str, html: str) -> None:
 async def send_email(*, to: str, subject: str, html: str, reply_to: Optional[str] = None,
                      attachments: Optional[list] = None) -> Optional[str]:
     _assert_safe_email(subject, html)
-    payload = {"to": [to], "subject": subject, "html": html, "from_name": EMAIL_FROM_NAME}
+    payload = {
+        "from": f"{EMAIL_FROM_NAME} <{RESEND_FROM_EMAIL}>",
+        "to": [to],
+        "subject": subject,
+        "html": html,
+    }
     if attachments:
         payload["attachments"] = attachments
     if reply_to:
-        payload["contact_email"] = reply_to
+        payload["reply_to"] = [reply_to]
     try:
         async with httpx.AsyncClient(timeout=30) as http_client:
             resp = await http_client.post(
-                f"{EMAIL_BASE_URL}/api/v1/email/send",
-                headers={"X-Email-Key": EMAIL_KEY},
+                RESEND_API_URL,
+                headers={"Authorization": f"Bearer {RESEND_API_KEY}"},
                 json=payload,
             )
         resp.raise_for_status()
         return resp.json().get("id")
     except httpx.HTTPStatusError as e:
-        try:
-            code = e.response.json().get("code", "")
-        except ValueError:
-            code = ""
-        if code in ("insufficient_credits", "integration_disabled", "daily_limit_reached"):
-            logger.warning(f"Email paused: {code} ({e.response.status_code})")
+        logger.error("Resend email failed: %s %s", e.response.status_code, e.response.text)
+        if e.response.status_code == 429:
             raise HTTPException(status_code=503, detail="Email temporariamente indisponível")
-        logger.error(f"Email send failed: {e.response.status_code} {e.response.text}")
         raise HTTPException(status_code=502, detail="Falha ao enviar email")
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Email send error: {str(e)}")
+        logger.error("Resend email error: %s", str(e))
         raise HTTPException(status_code=500, detail="Falha ao enviar email")
 
 
