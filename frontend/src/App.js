@@ -13,6 +13,7 @@ import RepairStatus from "@/pages/RepairStatus";
 import AdminLogin from "@/pages/admin/AdminLogin";
 import AdminPanel from "@/pages/admin/AdminPanel";
 import PrintRequest from "@/pages/admin/PrintRequest";
+import QuoteDocument from "@/pages/admin/QuoteDocument";
 
 function preferredLang() {
   try {
@@ -44,6 +45,7 @@ function App() {
           <Route path="/admin" element={<AdminPanel />} />
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/admin/imprimir/:kind/:id" element={<PrintRequest />} />
+          <Route path="/admin/orcamento/:id" element={<QuoteDocument />} />
           <Route path="/:lang" element={<LangGuard><Layout /></LangGuard>}>
             <Route index element={<Home />} />
             <Route path="servicos" element={<Servicos />} />
