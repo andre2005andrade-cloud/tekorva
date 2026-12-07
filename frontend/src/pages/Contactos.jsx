@@ -52,7 +52,7 @@ export default function Contactos() {
     config?.email && { Icon: Mail, label: t("contact.email"), value: config.email, href: `mailto:${config.email}` },
     config?.phone && { Icon: Phone, label: t("contact.phone"), value: config.phone, href: `tel:${config.phone.replace(/\s/g, "")}` },
     config?.location && { Icon: MapPin, label: t("contact.location"), value: config.location },
-    config?.hours?.[lang] && { Icon: Clock, label: t("contact.hours"), value: config.hours[lang] },
+    config?.hours?.[lang] && { Icon: Clock, label: t("contact.hours"), value: config.hours[lang], multiline: true },
   ].filter(Boolean);
 
   const inputClass =
@@ -93,7 +93,7 @@ export default function Contactos() {
                           {item.value}
                         </a>
                       ) : (
-                        <p className="text-white">{item.value}</p>
+                        <p className={`text-white ${item.multiline ? "whitespace-pre-line" : ""}`}>{item.value}</p>
                       )}
                     </div>
                   </div>
