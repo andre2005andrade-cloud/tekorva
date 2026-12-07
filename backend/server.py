@@ -745,11 +745,9 @@ async def save_quote_proposal(quote_id: str, payload: QuoteProposalUpdate):
         "vat_amount": vat, "total": total, "validity_days": payload.validity_days,
         "notes": payload.notes.strip(), "updated_at": now.isoformat(),
     }
-    if payload.action == "send":
-        proposal["status"] = "sent"
-        proposal["sent_at"] = now.isoformat()
-    else:
-        proposal["status"] = doc.get("proposal", {}).get("status", "draft")
+    # Persist the proposal as a draft first. It is only marked as sent after
+    # Resend confirms acceptance, so a failed email never creates a false "sent" state.
+    proposal["status"] = doc.get("proposal", {}).get("status", "draft")
     await db.quotes.update_one({"id": quote_id}, {"$set": {"proposal": proposal, "quoted_price": total, "updated_at": now.isoformat()}})
     if payload.action == "send":
         rows = "".join(
@@ -775,6 +773,11 @@ async def save_quote_proposal(quote_id: str, payload: QuoteProposalUpdate):
         )
         await send_email(to=doc["email"], subject="Orçamento TEKORVA", html=html,
                          reply_to=os.environ.get("CONTACT_EMAIL") or None)
+        sent_at = datetime.now(timezone.utc).isoformat()
+        await db.quotes.update_one(
+            {"id": quote_id},
+            {"$set": {"proposal.status": "sent", "proposal.sent_at": sent_at}}
+        )
     return await db.quotes.find_one({"id": quote_id}, {"_id": 0})
 
 
