@@ -91,7 +91,7 @@ def build_auth(db):
 
         await db.login_attempts.delete_one({"identifier": identifier})
         token = create_access_token(str(user["_id"]), email)
-        response.set_cookie("access_token", token, httponly=True, secure=True, samesite="lax",
+        response.set_cookie("access_token", token, httponly=True, secure=True, samesite="none",
                             max_age=ACCESS_MINUTES * 60, path="/")
         return {"id": str(user["_id"]), "email": email, "name": user.get("name", ""), "role": user["role"]}
 
