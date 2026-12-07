@@ -621,6 +621,18 @@ class RequestUpdate(BaseModel):
     clear_price: bool = False
     stage: Optional[str] = Field(default=None, pattern="^(received|diagnosis|waiting_parts|repairing|ready|delivered|none)$")
 
+class QuoteLineItem(BaseModel):
+    description: str = Field(min_length=1, max_length=200)
+    quantity: float = Field(gt=0, le=10000)
+    unit_price: float = Field(ge=0, le=1000000)
+
+class QuoteProposalUpdate(BaseModel):
+    items: List[QuoteLineItem] = Field(min_length=1, max_length=50)
+    vat_rate: float = Field(default=23, ge=0, le=100)
+    validity_days: int = Field(default=15, ge=1, le=365)
+    notes: str = Field(default="", max_length=3000)
+    action: str = Field(default="save", pattern="^(save|send)$")
+
 
 REPAIR_STAGES = {
     "received": "Recebido", "diagnosis": "Em diagnóstico", "waiting_parts": "A aguardar peças",
@@ -718,6 +730,54 @@ async def update_quote(quote_id: str, payload: RequestUpdate, request: Request):
     return await _update_request("quotes", quote_id, payload, site_url(request))
 
 
+@admin_router.put("/quotes/{quote_id}/proposal")
+async def save_quote_proposal(quote_id: str, payload: QuoteProposalUpdate):
+    doc = await db.quotes.find_one({"id": quote_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Pedido não encontrado")
+    items = [item.model_dump() for item in payload.items]
+    subtotal = round(sum(x["quantity"] * x["unit_price"] for x in items), 2)
+    vat = round(subtotal * payload.vat_rate / 100, 2)
+    total = round(subtotal + vat, 2)
+    now = datetime.now(timezone.utc)
+    proposal = {
+        "items": items, "vat_rate": payload.vat_rate, "subtotal": subtotal,
+        "vat_amount": vat, "total": total, "validity_days": payload.validity_days,
+        "notes": payload.notes.strip(), "updated_at": now.isoformat(),
+    }
+    if payload.action == "send":
+        proposal["status"] = "sent"
+        proposal["sent_at"] = now.isoformat()
+    else:
+        proposal["status"] = doc.get("proposal", {}).get("status", "draft")
+    await db.quotes.update_one({"id": quote_id}, {"$set": {"proposal": proposal, "quoted_price": total, "updated_at": now.isoformat()}})
+    if payload.action == "send":
+        rows = "".join(
+            f'<tr><td style="padding:10px;border-bottom:1px solid #2A2F3A">{escape(x["description"])}</td>'
+            f'<td style="padding:10px;text-align:right;border-bottom:1px solid #2A2F3A">{x["quantity"]:g}</td>'
+            f'<td style="padding:10px;text-align:right;border-bottom:1px solid #2A2F3A">{x["unit_price"]:.2f} €</td>'
+            f'<td style="padding:10px;text-align:right;border-bottom:1px solid #2A2F3A">{x["quantity"]*x["unit_price"]:.2f} €</td></tr>'
+            for x in items
+        )
+        html = (
+            '<div style="background:#080A0F;color:#fff;padding:28px;font-family:Arial,sans-serif">'
+            f'{_brand_header()}<p>Olá {escape(doc.get("name",""))},</p>'
+            '<p>Segue a proposta de orçamento preparada pela TEKORVA:</p>'
+            '<table width="100%" style="border-collapse:collapse;color:#fff"><thead><tr>'
+            '<th align="left">Descrição</th><th align="right">Qtd.</th><th align="right">Preço unit.</th><th align="right">Total</th>'
+            '</tr></thead><tbody>'+rows+'</tbody></table>'
+            f'<p style="text-align:right">Subtotal: {subtotal:.2f} €<br>IVA ({payload.vat_rate:g}%): {vat:.2f} €'
+            f'<br><strong>Total: {total:.2f} €</strong></p>'
+            f'<p>Validade: {payload.validity_days} dias.</p>'
+            f'<p>{escape(payload.notes.strip())}</p>'
+            '<p>Para aceitar ou esclarecer esta proposta, responde a este email.</p>'
+            '</div>'
+        )
+        await send_email(to=doc["email"], subject="Orçamento TEKORVA", html=html,
+                         reply_to=os.environ.get("CONTACT_EMAIL") or None)
+    return await db.quotes.find_one({"id": quote_id}, {"_id": 0})
+
+
 @admin_router.get("/contacts")
 async def list_contacts(status: Optional[str] = Query(None, pattern="^(new|answered)$"),
                         limit: int = Query(200, ge=1, le=500), q: Optional[str] = Query(None, max_length=100)):
@@ -763,6 +823,25 @@ async def _range_stats(start: datetime, end: Optional[datetime]) -> dict:
     contacts_answered = await db.contacts.count_documents({**since, "status": "answered"})
     all_total = q["total"] + contacts_total
     all_answered = q["answered"] + contacts_answered
+    repair_counts = {}
+    for key, label in REPAIR_STAGES.items():
+        repair_counts[key] = await db.quotes.count_documents({**since, "stage": key})
+    delivered = repair_counts.get("delivered", 0)
+    pending = sum(v for k, v in repair_counts.items() if k != "delivered")
+    duration_rows = await db.quotes.aggregate([
+        {"$match": {**since, "stage": "delivered", "stage_history": {"$exists": True}}},
+        {"$project": {"created_at": 1, "delivered_at": {"$arrayElemAt": [
+            {"$filter": {"input": "$stage_history", "as": "h", "cond": {"$eq": ["$h.stage", "delivered"]}}}, -1
+        ]}}},
+    ]).to_list(1000)
+    durations = []
+    for row in duration_rows:
+        try:
+            created = datetime.fromisoformat(row["created_at"])
+            finished = datetime.fromisoformat(row["delivered_at"]["at"])
+            durations.append(max(0, (finished - created).total_seconds() / 86400))
+        except (TypeError, KeyError, ValueError):
+            pass
     return {
         "label": start.strftime("%Y-%m"),
         "quotes": q["total"],
@@ -771,6 +850,10 @@ async def _range_stats(start: datetime, end: Optional[datetime]) -> dict:
         "answered_rate": round(all_answered / all_total * 100) if all_total else None,
         "quoted_total": round(q["quoted_total"], 2),
         "quoted_count": q["quoted_count"],
+        "repair_counts": repair_counts,
+        "repairs_delivered": delivered,
+        "repairs_pending": pending,
+        "avg_repair_days": round(sum(durations) / len(durations), 1) if durations else None,
     }
 
 
