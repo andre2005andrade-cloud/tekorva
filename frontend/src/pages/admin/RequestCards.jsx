@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Mail, Phone, CheckCircle2, RotateCcw, StickyNote, Save, Euro, Printer } from "lucide-react";
-import { photoUrl } from "../../lib/adminApi";
+import { photoUrl, saveQuoteProposal } from "../../lib/adminApi";
+import { toast } from "sonner";
 import { STAGES, stageIndex, stageLabel } from "./stages";
 import { AiAssist } from "./AiAssist";
 
@@ -93,6 +94,91 @@ function NotesEditor({ item, withPrice, onSave, busy }) {
           <Save size={14} /> Guardar
         </button>
       </div>
+    </div>
+  );
+}
+
+
+function ProposalEditor({ quote }) {
+  const existing = quote.proposal || {};
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState(existing.items?.length ? existing.items : [{
+    description: quote.service_type || "Serviço técnico",
+    quantity: 1,
+    unit_price: quote.quoted_price ?? 0,
+  }]);
+  const [vatRate, setVatRate] = useState(existing.vat_rate ?? 23);
+  const [validity, setValidity] = useState(existing.validity_days ?? 15);
+  const [notes, setNotes] = useState(existing.notes || "");
+  const [busy, setBusy] = useState(false);
+  const subtotal = items.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0), 0);
+  const vat = subtotal * Number(vatRate || 0) / 100;
+  const total = subtotal + vat;
+  const money = (value) => new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" }).format(value);
+  const change = (index, key, value) => setItems((rows) => rows.map((row, i) => i === index ? { ...row, [key]: value } : row));
+  const submit = async (action) => {
+    if (!items.length || items.some((x) => !x.description.trim() || Number(x.quantity) <= 0 || Number(x.unit_price) < 0)) {
+      toast.error("Verifica as linhas do orçamento."); return;
+    }
+    setBusy(true);
+    try {
+      await saveQuoteProposal(quote.id, {
+        items: items.map((x) => ({ description: x.description.trim(), quantity: Number(x.quantity), unit_price: Number(x.unit_price) })),
+        vat_rate: Number(vatRate), validity_days: Number(validity), notes, action,
+      });
+      toast.success(action === "send" ? "Orçamento enviado por email." : "Orçamento guardado.");
+      setOpen(false);
+      window.location.reload();
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Não foi possível guardar o orçamento.");
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-5 border-t border-[rgba(146,153,166,0.12)] pt-4" data-testid={`admin-proposal-${quote.id}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-[11px] uppercase tracking-wider text-[#9299A6]">Orçamento profissional</p>
+          <p className="mt-1 text-sm text-white">
+            {quote.proposal ? `${quote.proposal.status === "sent" ? "Enviado" : "Rascunho"} · ${money(quote.proposal.total)}` : "Ainda não foi criado"}
+          </p>
+        </div>
+        {quote.proposal && <a href={`/admin/orcamento/${quote.id}`} target="_blank" rel="noreferrer" className="border border-[rgba(146,153,166,0.3)] text-white text-sm px-4 py-2 hover:border-[#FF1744]">Imprimir / Guardar PDF</a>}
+        <button type="button" onClick={() => setOpen((v) => !v)} className="border border-[#FF1744]/60 text-white text-sm px-4 py-2 hover:bg-[#FF1744]/10">
+          {open ? "Fechar editor" : quote.proposal ? "Editar orçamento" : "Criar orçamento"}
+        </button>
+      </div>
+      {open && (
+        <div className="mt-4 rounded-sm border border-[rgba(146,153,166,0.2)] bg-[#080A0F] p-4 space-y-4">
+          <div className="space-y-3">
+            {items.map((item, index) => (
+              <div key={index} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_90px_130px_auto] gap-2">
+                <input value={item.description} onChange={(e) => change(index, "description", e.target.value)} placeholder="Descrição do serviço ou peça" className="min-w-0 bg-[#11151D] border border-[rgba(146,153,166,0.25)] px-3 py-2 text-sm text-white" />
+                <input type="number" min="0.01" step="0.01" value={item.quantity} onChange={(e) => change(index, "quantity", e.target.value)} aria-label="Quantidade" className="bg-[#11151D] border border-[rgba(146,153,166,0.25)] px-3 py-2 text-sm text-white" />
+                <input type="number" min="0" step="0.01" value={item.unit_price} onChange={(e) => change(index, "unit_price", e.target.value)} aria-label="Preço unitário" className="bg-[#11151D] border border-[rgba(146,153,166,0.25)] px-3 py-2 text-sm text-white" />
+                <button type="button" onClick={() => setItems((rows) => rows.filter((_, i) => i !== index))} disabled={items.length === 1} className="px-3 text-[#FF1744] disabled:opacity-30" aria-label="Remover linha">✕</button>
+              </div>
+            ))}
+          </div>
+          <button type="button" onClick={() => setItems((rows) => [...rows, { description: "", quantity: 1, unit_price: 0 }])} className="text-sm text-[#FF1744] hover:underline">+ Adicionar linha</button>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="text-xs text-[#9299A6]">IVA (%)
+              <input type="number" min="0" max="100" step="0.1" value={vatRate} onChange={(e) => setVatRate(e.target.value)} className="mt-1 w-full bg-[#11151D] border border-[rgba(146,153,166,0.25)] px-3 py-2 text-sm text-white" />
+            </label>
+            <label className="text-xs text-[#9299A6]">Validade (dias)
+              <input type="number" min="1" max="365" value={validity} onChange={(e) => setValidity(e.target.value)} className="mt-1 w-full bg-[#11151D] border border-[rgba(146,153,166,0.25)] px-3 py-2 text-sm text-white" />
+            </label>
+            <div className="text-right text-sm text-[#C9CDD4] self-end">
+              <p>Subtotal: {money(subtotal)}</p><p>IVA: {money(vat)}</p><p className="font-bold text-white text-lg">Total: {money(total)}</p>
+            </div>
+          </div>
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} placeholder="Observações e condições do orçamento..." className="w-full bg-[#11151D] border border-[rgba(146,153,166,0.25)] px-3 py-2 text-sm text-white" />
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" disabled={busy} onClick={() => submit("save")} className="border border-[rgba(146,153,166,0.3)] px-4 py-2 text-sm text-white disabled:opacity-50">Guardar rascunho</button>
+            <button type="button" disabled={busy} onClick={() => submit("send")} className="bg-[#FF1744] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? "A processar..." : "Enviar ao cliente"}</button>
+          </div>
+          <p className="text-xs text-[#9299A6]">O envio atual apresenta os detalhes do orçamento no email. A geração de PDF anexado e a aceitação online ficam para a próxima etapa.</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -299,6 +385,7 @@ export function QuoteCard({ q, onUpdate, onPhoto, busy }) {
         </div>
       )}
       <StageTracker q={q} onUpdate={onUpdate} busy={busy} />
+      <ProposalEditor quote={q} />
     </CardShell>
   );
 }

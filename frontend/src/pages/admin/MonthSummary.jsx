@@ -84,6 +84,24 @@ export function MonthSummary({ month }) {
           testId="month-quoted-total"
         />
       </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 border-t border-[rgba(146,153,166,0.12)]">
+        <Stat Icon={CheckCircle2} label="Reparações entregues" value={month.repairs_delivered ?? 0} hint="Pedidos recebidos este mês que já estão entregues" testId="month-repairs-delivered" />
+        <Stat Icon={FileText} label="Reparações pendentes" value={month.repairs_pending ?? 0} hint="Pedidos deste mês ainda não entregues" testId="month-repairs-pending" />
+        <Stat Icon={CalendarDays} label="Tempo médio de reparação" value={month.avg_repair_days == null ? "—" : `${month.avg_repair_days} dias`} hint="Desde a receção até à entrega, nas concluídas deste mês" testId="month-repair-duration" />
+      </div>
+      <div className="px-5 sm:px-6 py-4 border-t border-[rgba(146,153,166,0.12)]">
+        <p className="text-[11px] uppercase tracking-wider text-[#9299A6] mb-3">Distribuição por estado</p>
+        <div className="flex flex-wrap gap-2">
+          {[
+            ["Recebido", "received"], ["Em diagnóstico", "diagnosis"], ["A aguardar peças", "waiting_parts"],
+            ["Em reparação", "repairing"], ["Pronto para levantamento", "ready"], ["Entregue", "delivered"],
+          ].map(([label, key]) => (
+            <span key={key} className="text-xs border border-[rgba(146,153,166,0.2)] px-3 py-1.5 text-[#C9CDD4]">
+              {label}: <strong className="text-white">{month.repair_counts?.[key] ?? 0}</strong>
+            </span>
+          ))}
+        </div>
+      </div>
     </section>
   );
 }
