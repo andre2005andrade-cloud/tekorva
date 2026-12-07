@@ -142,6 +142,7 @@ function ProposalEditor({ quote }) {
             {quote.proposal ? `${quote.proposal.status === "sent" ? "Enviado" : "Rascunho"} · ${money(quote.proposal.total)}` : "Ainda não foi criado"}
           </p>
         </div>
+        {quote.proposal && <a href={`/admin/orcamento/${quote.id}`} target="_blank" rel="noreferrer" className="border border-[rgba(146,153,166,0.3)] text-white text-sm px-4 py-2 hover:border-[#FF1744]">Imprimir / Guardar PDF</a>}
         <button type="button" onClick={() => setOpen((v) => !v)} className="border border-[#FF1744]/60 text-white text-sm px-4 py-2 hover:bg-[#FF1744]/10">
           {open ? "Fechar editor" : quote.proposal ? "Editar orçamento" : "Criar orçamento"}
         </button>
